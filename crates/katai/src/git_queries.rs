@@ -86,6 +86,15 @@ pub fn origin_branch_reference(name: &BranchName) -> String {
     format!("{ORIGIN_BRANCH_PREFIX}{}", name.to_text())
 }
 
+/// Returns the words after `git -C <folder>` that fetch the branch `name` of `origin`.
+pub fn compose_fetch_arguments(name: &BranchName) -> [String; 3] {
+    // A clone of a single branch fetches the commits of another one and leaves its
+    // `origin/<name>` where it was, unless the call names the whole target.
+    let source = local_branch_reference(name);
+    let target = origin_branch_reference(name);
+    ["fetch", "origin", &format!("+{source}:{target}")].map(str::to_owned)
+}
+
 /// Returns the full name that git has for the local branch `name`.
 pub fn local_branch_reference(name: &BranchName) -> String {
     format!("{LOCAL_BRANCH_PREFIX}{}", name.to_text())

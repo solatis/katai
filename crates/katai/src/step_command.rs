@@ -21,7 +21,6 @@ use crate::repository_state::RepositoryProperty;
 use crate::server::{StepRequest, WorkUnitRequestQuery};
 use crate::stage_calls::StepResponse;
 use crate::stage_registry::find_stage;
-use crate::stage_settings::{CI_PROVIDER, CI_SKILL};
 use crate::steps::format::WORK_UNIT_OPTION;
 
 #[cfg(test)]
@@ -237,12 +236,7 @@ pub fn run_step_command(
         .into_iter()
         .map(|(work_item, header)| (work_item, header.branch))
         .collect();
-    let ci = CiSettings {
-        provider: settings.resolve(&CI_PROVIDER).copied(),
-        // There is no skill where the setting is missing, and none where the owner set it
-        // to `none`.
-        skill: settings.resolve(&CI_SKILL).cloned().flatten(),
-    };
+    let ci = CiSettings::from_settings(&settings);
     let lookup = work_unit.as_ref().map(|u| PullRequestLookupInput {
         ci: &ci,
         // An older pull request from a branch of the same name does not belong to

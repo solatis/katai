@@ -64,7 +64,7 @@ use crate::subagents::{SubagentSpec, format_subagent_start, format_subagent_wait
 use crate::typed_key::TextSerializable as _;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// Why a command of `katai check` failed. Only a failed write, which is an `Other`, can
 /// leave a part of the tasks or of an answer on the disk. Any failure can leave an empty

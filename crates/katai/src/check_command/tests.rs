@@ -8,7 +8,8 @@ use crate::checks::{CheckTrigger, FOLLOW_UP_READ, PLAN_FOLLOW_UP_READ, parse_che
 use crate::client::tests::{make_unit_at_step, serve_on};
 use crate::client::{RequestError, request_status_correction};
 use crate::event::{
-    BriefStatus, CheckFindingCounts, StatusCorrection, StepInvoked, WorkItem, WorkItemStatus,
+    BriefStatus, CheckFindingCounts, ReviewChange, StatusCorrection, StepInvoked, WorkItem,
+    WorkItemReviewChange, WorkItemStatus,
 };
 use crate::event_store::messages::join_all_tasks;
 use crate::event_store::tests::started;
@@ -101,7 +102,7 @@ const fn plan_check(name: &'static str, trigger: CheckTrigger) -> CheckDefinitio
 /// two of the change with the other triggers that no check of katai has. `reconcile` stands
 /// for the check that compares a change with its plan. The two follow-up reads, whose
 /// readers get only what changed since an earlier reader, are those of katai.
-const CHECKS_OF_TESTS: &[CheckDefinition] = &[
+pub(crate) const CHECKS_OF_TESTS: &[CheckDefinition] = &[
     plan_check("plan-read", CheckTrigger::Once),
     change_check("code-read", CheckTrigger::Once),
     change_check("tests-read", CheckTrigger::Once),
@@ -139,16 +140,16 @@ const CHECKS_OF_TESTS: &[CheckDefinition] = &[
 /// The commits `k1`, `a1` and `a2` change the same line of `a/b.rs`. A rebase, a merge
 /// or a cherry-pick that brings `k1` and the commits of `a` together therefore stops at
 /// a conflict.
-struct Scene {
-    paths: KataiPaths,
-    unit: WorkUnitKey,
-    git: Git,
+pub(crate) struct Scene {
+    pub(crate) paths: KataiPaths,
+    pub(crate) unit: WorkUnitKey,
+    pub(crate) git: Git,
     /// The main worktree, whose branch `main` has none of the files.
-    main: PathBuf,
+    pub(crate) main: PathBuf,
     /// The worktree of the work item `a`. The branch of `b` is checked out nowhere.
-    worktree: PathBuf,
+    pub(crate) worktree: PathBuf,
     /// The commit of `origin/main`.
-    base: CommitId,
+    pub(crate) base: CommitId,
     serving: Serving,
     /// How many calls of `prepare` there were. Each one is a minute after the one
     /// before, so that no two tasks of one check are of the same time.
@@ -165,7 +166,7 @@ const PLAN_OF_A: &str = "Branch: feed-a\nBase: feed-other\nNeeds: none\n\
 const PLAN_OF_B: &str = "Branch: feed-b\nBase: main\nNeeds: none\nPR title: a title\n\n# Design\n";
 
 /// Writes `text` to the file `path` below `folder` and commits it.
-fn commit_file(git: &Git, folder: &Path, path: &str, text: &str) -> CommitId {
+pub(crate) fn commit_file(git: &Git, folder: &Path, path: &str, text: &str) -> CommitId {
     write_file(folder, path, text);
     commit_all(git, folder)
 }
@@ -246,6 +247,7 @@ fn link_home(home: &Path, folder: &Path) -> KataiPaths {
     katai_paths(&overrides, None).unwrap()
 }
 
+/// Makes a scene. The review of `a` was shown to the owner, and that of `b` was not.
 fn make_scene() -> Scene {
     // We make the repository, then the unit, then the server, and write the plans last.
     // No command of these tests makes a unit, so the unit's events are written through
@@ -285,6 +287,10 @@ fn make_scene() -> Scene {
     // status, and `make_unit_at_step` gives it none. So the step is recorded once more.
     rt.block_on(append_changed_step(&store, &unit, |s| StepInvoked {
         brief_status: Some(BriefStatus::Planned),
+        review_change: Some(WorkItemReviewChange {
+            work_item: Slug::parse("a").unwrap(),
+            change: ReviewChange::Shown,
+        }),
         ..s
     }));
     // The store closes before the server starts, because the server reads every log at
@@ -313,7 +319,7 @@ fn make_scene() -> Scene {
 }
 
 impl Scene {
-    fn unit_folder(&self) -> PathBuf {
+    pub(crate) fn unit_folder(&self) -> PathBuf {
         work_unit_folder(self.paths.data_folder(), &self.unit)
     }
 
@@ -327,7 +333,7 @@ impl Scene {
     }
 
     /// Returns the input of a command that the session `session` of Claude Code runs.
-    fn input_of(&self, session: &str) -> CommandInput<'_> {
+    pub(crate) fn input_of(&self, session: &str) -> CommandInput<'_> {
         CommandInput {
             paths: &self.paths,
             folder: &self.worktree,
@@ -377,7 +383,7 @@ impl Scene {
     }
 
     /// Runs `katai check prepare` for the named checks, as the session `session`.
-    fn prepare_as(
+    pub(crate) fn prepare_as(
         &self,
         session: &str,
         work_item: &str,
@@ -423,7 +429,7 @@ impl Scene {
     }
 
     /// Returns the head of the branch `branch`.
-    fn head_of(&self, branch: &str) -> CommitId {
+    pub(crate) fn head_of(&self, branch: &str) -> CommitId {
         find_commit(&self.git, &self.main, branch).unwrap().unwrap()
     }
 }
@@ -860,7 +866,7 @@ impl Scene {
     /// task for each of `expected` and no other. The names stand in the order of
     /// `CHECKS_OF_TESTS`. It also checks that the call warns of nothing, and that it reports
     /// an event only where it writes a task. Returns what the command prints.
-    fn expect_to_run(&self, target: CheckTarget, expected: &[&str]) -> String {
+    pub(crate) fn expect_to_run(&self, target: CheckTarget, expected: &[&str]) -> String {
         let before = self.tasks();
         let (events, readers) = (self.activities().len(), self.reader_worktrees().len());
         let output = self
@@ -897,7 +903,7 @@ impl Scene {
     }
 
     /// Hands in `answer` for the newest task of each of `checks`.
-    fn answer(&self, checks: &[&str], answer: &str) {
+    pub(crate) fn answer(&self, checks: &[&str], answer: &str) {
         for check in checks {
             let task = self.newest_task(check).path;
             self.submit(task.file_name().unwrap().to_str().unwrap(), answer);
@@ -905,7 +911,7 @@ impl Scene {
     }
 
     /// Writes `lines` below `## Closed` in the answer of the newest task of `check`.
-    fn close(&self, check: &str, lines: &str) {
+    pub(crate) fn close(&self, check: &str, lines: &str) {
         let path = self.newest_task(check).answer_path();
         let saved = fs::read_to_string(&path).unwrap();
         fs::write(&path, format!("{saved}\n## Closed\n\n{lines}\n")).unwrap();
@@ -913,7 +919,7 @@ impl Scene {
 
     /// Brings `a` to the state in which the two initial checks of its change and the
     /// reconcile have their answers, and nothing is open.
-    fn read_change(&self) {
+    pub(crate) fn read_change(&self) {
         self.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
         self.answer(&["code-read", "tests-read"], "no findings\n");
         self.expect_to_run(CheckTarget::Change, &["reconcile"]);
@@ -932,7 +938,7 @@ impl Scene {
 
     /// Gives `work_item` the status `status`, as the owner does with `katai work-item
     /// set-status`.
-    fn set_status(&self, work_item: &str, status: WorkItemStatus) {
+    pub(crate) fn set_status(&self, work_item: &str, status: WorkItemStatus) {
         let cx = load_command_context(&self.input_of("s1")).unwrap();
         let r = StatusCorrectionRequest {
             main_worktree: cx.repository.main_worktree.clone(),
@@ -961,15 +967,15 @@ fn expect_unanswered(text: &str, expected: &[(&str, u32)]) {
     }
 }
 
-/// A sequence of calls and changes, with what has to run after each.
-struct TriggerRow {
-    name: &'static str,
-    run: fn(&Scene),
+/// A sequence of calls and changes on a scene, with what has to hold after each.
+pub(crate) struct SceneRow {
+    pub(crate) name: &'static str,
+    pub(crate) run: fn(&Scene),
 }
 
 /// The rows on the checks that read a work item once.
-const INITIAL_CHECK_ROWS: &[TriggerRow] = &[
-    TriggerRow {
+const INITIAL_CHECK_ROWS: &[SceneRow] = &[
+    SceneRow {
         name: "a named check has to read what the call asks for",
         run: |s| {
             let prepare = |check: &str| {
@@ -993,7 +999,7 @@ const INITIAL_CHECK_ROWS: &[TriggerRow] = &[
             assert_eq!(s.tasks().len(), 1);
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "a check that was asked and not answered runs again only by its name",
         run: |s| {
             // Each call is a minute after the one before.
@@ -1009,7 +1015,7 @@ const INITIAL_CHECK_ROWS: &[TriggerRow] = &[
             expect_unanswered(&text, &all);
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "the task of a lost reader holds nothing back once another one answered",
         run: |s| {
             s.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
@@ -1026,7 +1032,7 @@ const INITIAL_CHECK_ROWS: &[TriggerRow] = &[
             s.expect_to_run(CheckTarget::Change, &["reconcile"]);
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "uncommitted changes are no error where nobody is to read the change",
         run: |s| {
             s.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
@@ -1034,7 +1040,7 @@ const INITIAL_CHECK_ROWS: &[TriggerRow] = &[
             s.expect_to_run(CheckTarget::Change, &[]);
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "a call with nothing to run removes the reader worktree that nobody needs",
         run: |s| {
             s.read_change();
@@ -1043,7 +1049,7 @@ const INITIAL_CHECK_ROWS: &[TriggerRow] = &[
             assert_eq!(s.reader_worktrees().len(), 0);
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "the explanation is read once, after it is written",
         run: |s| {
             s.read_change();
@@ -1058,8 +1064,8 @@ const INITIAL_CHECK_ROWS: &[TriggerRow] = &[
 ];
 
 /// The rows on the check that waits for the findings of the initial ones.
-const LATER_CHECK_ROWS: &[TriggerRow] = &[
-    TriggerRow {
+const LATER_CHECK_ROWS: &[SceneRow] = &[
+    SceneRow {
         name: "it waits for each finding, and a question to the owner holds nothing back",
         run: |s| {
             s.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
@@ -1077,7 +1083,7 @@ const LATER_CHECK_ROWS: &[TriggerRow] = &[
             s.expect_to_run(CheckTarget::Change, &[]);
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "it runs again when the plan changed, and not for another base branch",
         run: |s| {
             make_stack(s);
@@ -1090,7 +1096,7 @@ const LATER_CHECK_ROWS: &[TriggerRow] = &[
             s.expect_to_run(CheckTarget::Change, &[]);
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "after the owner's review a changed plan makes no check run",
         run: |s| {
             s.read_change();
@@ -1107,39 +1113,58 @@ struct Stack {
     lower: [CommitId; 2],
 }
 
-/// Makes the work item `b` with the branch `low` and the work item `a` with the branch
-/// `up` on top of it:
+/// Makes the branch `low` and the branch `up` on top of it, and returns the commits of
+/// `low`:
 ///
 /// ```text
 /// base (origin/main) - l1 - l2 (low) - u1 (up)
 /// ```
 ///
 /// The worktree then has `up` checked out.
-fn make_stack(s: &Scene) -> Stack {
+pub(crate) fn make_stacked_branches(s: &Scene) -> [CommitId; 2] {
     s.git_in_worktree(&["switch", "-q", "-c", "low", "origin/main"]);
     let lower = ["low-1.rs", "low-2.rs"]
         .map(|path| commit_file(&s.git, &s.worktree, path, "fn low() {}\n"));
     s.git_in_worktree(&["switch", "-q", "-c", "up"]);
     commit_file(&s.git, &s.worktree, "up.rs", "fn up() {}\n");
+    lower
+}
+
+/// Makes the work item `b` with the branch `low` of `make_stacked_branches`, and the work
+/// item `a` with the branch `up` on top of it.
+fn make_stack(s: &Scene) -> Stack {
+    let lower = make_stacked_branches(s);
     s.write_plan_header("b", "low", "main");
     s.write_plan_header("a", "up", "low");
     Stack { lower }
 }
 
 impl Scene {
-    fn git_in_worktree(&self, arguments: &[&str]) {
+    pub(crate) fn git_in_worktree(&self, arguments: &[&str]) {
         run_git(&self.git, &self.worktree, arguments);
     }
 
-    /// Writes a plan of `work_item` that has only the header.
-    fn write_plan_header(&self, work_item: &str, branch: &str, base: &str) {
-        let text = format!("Branch: {branch}\nBase: {base}\nNeeds: none\nPR title: a title\n");
+    /// Writes a plan of `work_item` that has only the header, with `needs` in the line
+    /// `Needs:`.
+    pub(crate) fn write_plan_with_needs(
+        &self,
+        work_item: &str,
+        branch: &str,
+        base: &str,
+        needs: &str,
+    ) {
+        let text = format!("Branch: {branch}\nBase: {base}\nNeeds: {needs}\nPR title: a title\n");
         fs::write(plan_path(&self.unit_folder(), work_item), text).unwrap();
+    }
+
+    /// Writes a plan of `work_item`, which needs nothing, that has only the header.
+    fn write_plan_header(&self, work_item: &str, branch: &str, base: &str) {
+        self.write_plan_with_needs(work_item, branch, base, "none");
     }
 
     /// Commits other work on `main` and pushes it. The worktree has the branch `branch`
     /// checked out afterwards.
-    fn push_to_main(&self, path: &str, branch: &str) -> CommitId {
+    pub(crate) fn push_to_main(&self, path: &str, branch: &str) -> CommitId {
         self.git_in_worktree(&["switch", "-q", "--detach", "origin/main"]);
         let commit = commit_file(&self.git, &self.worktree, path, "other\n");
         self.git_in_worktree(&["push", "-q", "origin", "HEAD:main"]);
@@ -1149,7 +1174,7 @@ impl Scene {
 
     /// Merges the branch `low` into `main` by squash and pushes it. The worktree has `up`
     /// checked out afterwards.
-    fn merge_low_by_squash(&self) {
+    pub(crate) fn merge_low_by_squash(&self) {
         self.git_in_worktree(&["switch", "-q", "--detach", "origin/main"]);
         self.git_in_worktree(&["merge", "-q", "--squash", "low"]);
         commit_all(&self.git, &self.worktree);
@@ -1206,8 +1231,8 @@ fn lies_on_b_beside_c(s: &Scene, tip: &CommitId) -> StackSnapshot {
 }
 
 /// The rows on what a task says that its change lies on.
-const STACK_ROWS: &[TriggerRow] = &[
-    TriggerRow {
+const STACK_ROWS: &[SceneRow] = &[
+    SceneRow {
         name: "the branch below was rewritten",
         run: |s| {
             let [_, tip] = make_stack(s).lower;
@@ -1224,7 +1249,7 @@ const STACK_ROWS: &[TriggerRow] = &[
             assert!(diff.contains("up.rs") && !diff.contains("low-"), "{diff}");
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "the branch below was merged by squash",
         run: |s| {
             let [_, tip] = make_stack(s).lower;
@@ -1235,7 +1260,7 @@ const STACK_ROWS: &[TriggerRow] = &[
             assert_eq!(snapshot, lies_on(&tip, "low", b));
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "the work item was started from a later base than the one below",
         run: |s| {
             make_stack(s);
@@ -1247,7 +1272,7 @@ const STACK_ROWS: &[TriggerRow] = &[
             assert_eq!(snapshot, lies_on(&later, "main", b));
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "another work item of the unit has no branch yet",
         run: |s| {
             make_stack(s);
@@ -1261,7 +1286,7 @@ const STACK_ROWS: &[TriggerRow] = &[
             assert_eq!(snapshot, expected);
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "the merge order was just changed and the branches have not moved",
         run: |s| {
             make_stack(s);
@@ -1272,7 +1297,7 @@ const STACK_ROWS: &[TriggerRow] = &[
             assert!(diff.contains("low-1.rs") && diff.contains("low-2.rs"));
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "git has no record of the earlier commits of the branch below",
         run: |s| {
             let [older, _] = make_stack(s).lower;
@@ -1288,7 +1313,7 @@ const STACK_ROWS: &[TriggerRow] = &[
             assert_eq!(snapshot.branch_point, expected);
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "two work items lie on a third one that has gone on since",
         run: |s| {
             // `b` is the third one, and nothing of `c` is in `a`.
@@ -1302,7 +1327,7 @@ const STACK_ROWS: &[TriggerRow] = &[
             assert_eq!(s.read_stack("a").0, lies_on_b_beside_c(s, &tip));
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "a work item that lay above was moved beside this one",
         run: |s| {
             let [_, tip] = make_stack(s).lower;
@@ -1323,7 +1348,7 @@ const STACK_ROWS: &[TriggerRow] = &[
             assert!(diff.contains("up.rs"), "{diff}");
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "the branch below was merged by fast-forward and its status does not say so yet",
         run: |s| {
             let [_, tip] = make_stack(s).lower;
@@ -1337,7 +1362,7 @@ const STACK_ROWS: &[TriggerRow] = &[
             assert_eq!(snapshot, lies_on(&tip, "main", b));
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "somebody added a commit to the branch on the host",
         run: |s| {
             make_stack(s);
@@ -1361,8 +1386,8 @@ fn expect_line_counts(text: &str, expected: Option<[usize; 2]>) {
 }
 
 /// The rows on how much of a change is newer than what its initial readers read.
-const LINE_COUNT_ROWS: &[TriggerRow] = &[
-    TriggerRow {
+const LINE_COUNT_ROWS: &[SceneRow] = &[
+    SceneRow {
         name: "the lines of the repairs are newer, also after a rebase",
         run: |s| {
             make_stack(s);
@@ -1393,7 +1418,7 @@ const LINE_COUNT_ROWS: &[TriggerRow] = &[
             expect_line_counts(&text, Some([2, 4]));
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "the count starts at the initial reader that read first",
         run: |s| {
             make_stack(s);
@@ -1501,8 +1526,8 @@ const DEFINITION_SAMPLES: [DefinitionSample; 5] = [
 
 /// The rows on the text that the reader of a follow-up read gets. Each row prepares the
 /// read by its name.
-const FOLLOW_UP_INPUT_ROWS: &[TriggerRow] = &[
-    TriggerRow {
+const FOLLOW_UP_INPUT_ROWS: &[SceneRow] = &[
+    SceneRow {
         name: "the reader of repairs gets what they took out and each definition that they name",
         run: |s| {
             let [_, tip] = make_stack(s).lower;
@@ -1556,7 +1581,7 @@ const FOLLOW_UP_INPUT_ROWS: &[TriggerRow] = &[
             assert!(!input.contains("+fn up()"), "{input}");
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "the repair of a follow-up read is not read again, and the same edit elsewhere is",
         run: |s| {
             make_stack(s);
@@ -1599,7 +1624,7 @@ const FOLLOW_UP_INPUT_ROWS: &[TriggerRow] = &[
             s.expect_to_run(CheckTarget::Change, &["reconcile", "follow-up-read"]);
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "the reader of a repaired plan gets the changed lines and the sketch that they name",
         run: |s| {
             let sketches = "```rust\nfn next_page() {}\n```\n\n```rust\nfn first_page() {}\n```\n";
@@ -1675,8 +1700,8 @@ impl Scene {
 }
 
 /// The rows on the rebases after which something else lies below `a`.
-const CHANGED_BELOW_ROWS: &[TriggerRow] = &[
-    TriggerRow {
+const CHANGED_BELOW_ROWS: &[SceneRow] = &[
+    SceneRow {
         name: "the work item below was rewritten",
         run: |s| {
             make_stack(s);
@@ -1698,7 +1723,7 @@ const CHANGED_BELOW_ROWS: &[TriggerRow] = &[
             assert_eq!(count_commits_to_read(&input), (1, 0), "{input}");
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "the work item below returns percent, and this one still multiplies by 100",
         run: |s| {
             let [_, tip] = make_stack(s).lower;
@@ -1722,7 +1747,7 @@ const CHANGED_BELOW_ROWS: &[TriggerRow] = &[
             assert!(input.contains("+    share() * 100.0\n"), "{input}");
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "the work item was read beside another one and then put onto it",
         run: |s| {
             let [_, tip] = make_stack(s).lower;
@@ -1734,7 +1759,7 @@ const CHANGED_BELOW_ROWS: &[TriggerRow] = &[
             s.expect_read_after_rebase();
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "the work item was put before the one below it",
         run: |s| {
             let [_, tip] = make_stack(s).lower;
@@ -1745,7 +1770,7 @@ const CHANGED_BELOW_ROWS: &[TriggerRow] = &[
             s.expect_read_after_rebase();
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "the work item above was put before this one",
         run: |s| {
             let [_, tip] = make_stack(s).lower;
@@ -1760,7 +1785,7 @@ const CHANGED_BELOW_ROWS: &[TriggerRow] = &[
             s.expect_read_after_rebase();
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "the two work items below changed places",
         run: |s| {
             let [_, tip] = make_stack(s).lower;
@@ -1783,7 +1808,7 @@ const CHANGED_BELOW_ROWS: &[TriggerRow] = &[
             s.expect_read_after_rebase();
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "a work item that was built beside this one was merged",
         run: |s| {
             let [_, tip] = make_stack(s).lower;
@@ -1798,7 +1823,7 @@ const CHANGED_BELOW_ROWS: &[TriggerRow] = &[
             assert!(input.contains("low-1.rs"), "{input}");
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "only one of the initial readers read again after the rebase",
         run: |s| {
             let [first, tip] = make_stack(s).lower;
@@ -1814,7 +1839,7 @@ const CHANGED_BELOW_ROWS: &[TriggerRow] = &[
             s.expect_nothing_to_follow_up("follow-up-read", Some("follow-up-read"));
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "git has removed the commits that were read",
         run: |s| {
             let [first, tip] = make_stack(s).lower;
@@ -1835,8 +1860,8 @@ const CHANGED_BELOW_ROWS: &[TriggerRow] = &[
 ];
 
 /// The rows on the rebases after which the same work lies below `a`.
-const SAME_BELOW_ROWS: &[TriggerRow] = &[
-    TriggerRow {
+const SAME_BELOW_ROWS: &[SceneRow] = &[
+    SceneRow {
         name: "the whole stack follows other work on the base branch",
         run: |s| {
             let [_, tip] = make_stack(s).lower;
@@ -1847,7 +1872,7 @@ const SAME_BELOW_ROWS: &[TriggerRow] = &[
             s.expect_no_read_after_rebase();
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "the work item below was merged by squash",
         run: |s| {
             let [_, tip] = make_stack(s).lower;
@@ -1863,7 +1888,7 @@ const SAME_BELOW_ROWS: &[TriggerRow] = &[
             s.expect_no_read_after_rebase();
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "the work item below was merged by fast-forward",
         run: |s| {
             make_stack(s);
@@ -1881,8 +1906,8 @@ const SAME_BELOW_ROWS: &[TriggerRow] = &[
 ];
 
 /// The rows on when a follow-up read has to run in a call that names no check.
-const FOLLOW_UP_TRIGGER_ROWS: &[TriggerRow] = &[
-    TriggerRow {
+const FOLLOW_UP_TRIGGER_ROWS: &[SceneRow] = &[
+    SceneRow {
         name: "repairs are read once the findings are closed, and repairs of a follow-up read are not",
         run: |s| {
             make_stack(s);
@@ -1916,7 +1941,7 @@ const FOLLOW_UP_TRIGGER_ROWS: &[TriggerRow] = &[
             s.expect_to_run(CheckTarget::Change, &["follow-up-read"]);
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "findings that are closed without a commit leave nothing to read",
         run: |s| {
             make_stack(s);
@@ -1929,7 +1954,7 @@ const FOLLOW_UP_TRIGGER_ROWS: &[TriggerRow] = &[
             s.expect_to_run(CheckTarget::Change, &["reconcile"]);
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "the initial readers that read again leave nothing to read",
         run: |s| {
             make_stack(s);
@@ -1943,7 +1968,7 @@ const FOLLOW_UP_TRIGGER_ROWS: &[TriggerRow] = &[
             s.expect_to_run(CheckTarget::Change, &[]);
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "a work item that nobody has read gets its initial readers after a rebase",
         run: |s| {
             let [first, tip] = make_stack(s).lower;
@@ -1952,7 +1977,7 @@ const FOLLOW_UP_TRIGGER_ROWS: &[TriggerRow] = &[
             s.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "a rebase waits for no finding, and one read covers the new commits too",
         run: |s| {
             let [first, tip] = make_stack(s).lower;
@@ -1965,7 +1990,7 @@ const FOLLOW_UP_TRIGGER_ROWS: &[TriggerRow] = &[
             assert_eq!(count_commits_to_read(&input), (2, 1), "{input}");
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "after the owner's review only a rebase onto a changed work item counts",
         run: |s| {
             let [first, tip] = make_stack(s).lower;
@@ -1982,7 +2007,7 @@ const FOLLOW_UP_TRIGGER_ROWS: &[TriggerRow] = &[
             s.expect_read_after_rebase();
         },
     },
-    TriggerRow {
+    SceneRow {
         name: "a plan is read once more after each round of its initial readers",
         run: |s| {
             let change_plan = |lines: &str| s.write_plan(&format!("{PLAN_OF_A}{lines}"));
@@ -2012,21 +2037,9 @@ const FOLLOW_UP_TRIGGER_ROWS: &[TriggerRow] = &[
 /// number is the best.
 const ROWS_AT_ONCE: usize = 8;
 
-#[test]
-fn a_check_has_to_run_as_its_trigger_says() {
-    let rows: Vec<&TriggerRow> = [
-        INITIAL_CHECK_ROWS,
-        LATER_CHECK_ROWS,
-        STACK_ROWS,
-        LINE_COUNT_ROWS,
-        FOLLOW_UP_INPUT_ROWS,
-        CHANGED_BELOW_ROWS,
-        SAME_BELOW_ROWS,
-        FOLLOW_UP_TRIGGER_ROWS,
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
+/// Runs each row of `tables` on a scene of its own.
+pub(crate) fn run_rows(tables: &[&[SceneRow]]) {
+    let rows: Vec<&SceneRow> = tables.iter().copied().flatten().collect();
     // The rows wait for git and the disk most of the time, so some run side by side.
     for group in rows.chunks(ROWS_AT_ONCE) {
         thread::scope(|threads| {
@@ -2044,6 +2057,20 @@ fn a_check_has_to_run_as_its_trigger_says() {
             }
         });
     }
+}
+
+#[test]
+fn a_check_has_to_run_as_its_trigger_says() {
+    run_rows(&[
+        INITIAL_CHECK_ROWS,
+        LATER_CHECK_ROWS,
+        STACK_ROWS,
+        LINE_COUNT_ROWS,
+        FOLLOW_UP_INPUT_ROWS,
+        CHANGED_BELOW_ROWS,
+        SAME_BELOW_ROWS,
+        FOLLOW_UP_TRIGGER_ROWS,
+    ]);
 }
 
 /// How long a test watches that a waiting call writes nothing. A call without the

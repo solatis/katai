@@ -1,0 +1,740 @@
+//! The tests of the commands of `katai work-item` that work on git. Each runs on a scratch
+//! repository of the real `git`, against a real server.
+
+use super::*;
+use crate::check_command::tests::{
+    CHECKS_OF_TESTS, Scene, SceneRow, commit_file, make_stacked_branches, run_rows,
+};
+use crate::checks::CheckTarget;
+use crate::commit_id::CommitId;
+use crate::event::WorkItemStatus;
+use crate::files::{plan_path, resolve_folder};
+use crate::read_model::WorkItemReview;
+use crate::repository_location::tests::{fail_git, run_git, write_file};
+use crate::repository_state::{ChecksState, PullRequestState};
+use crate::stage_calls::tests::{a_time, log_lines};
+use crate::typed_key::TextSerializable as _;
+use jiff::SignedDuration;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
+
+/// The words that an entry has only where katai does not know for sure where the commits of
+/// the work item start.
+const GUESS: &str = "is a guess";
+
+/// Returns the entry of the work item `slug` in the list `text`, with one line for each of
+/// its lines and without their indent.
+fn find_entry(text: &str, slug: &str) -> String {
+    let first = format!("{slug}:");
+    let entry = text
+        .split("\n\n")
+        .find(|e| e.starts_with(&first))
+        .unwrap_or_else(|| panic!("no entry of {slug} in {text}"));
+    entry
+        .lines()
+        .map(|line| line.trim_start().to_owned() + "\n")
+        .collect()
+}
+
+/// Checks that `text` has each of `expected`.
+fn expect_in(text: &str, expected: &[&str]) {
+    for e in expected {
+        assert!(text.contains(e), "`{e}` is not in:\n{text}");
+    }
+}
+
+/// Checks that `text` has none of `unexpected`.
+fn expect_not_in(text: &str, unexpected: &[&str]) {
+    for e in unexpected {
+        assert!(!text.contains(e), "`{e}` is in:\n{text}");
+    }
+}
+
+/// Returns the words of each command of git that `entry` prints on a line of its own.
+fn find_commands(entry: &str) -> Vec<Vec<String>> {
+    entry
+        .lines()
+        .filter(|line| line.starts_with("git "))
+        .map(|line| shlex::split(line).unwrap())
+        .collect()
+}
+
+/// Checks that `folder`, a word of a printed command, is the folder `expected`.
+fn expect_folder(folder: &str, expected: &Path) {
+    // git prints a path with its links resolved, and with forward slashes on Windows.
+    let [folder, expected] = [Path::new(folder), expected].map(|p| resolve_folder(p).unwrap());
+    assert_eq!(folder, expected);
+}
+
+impl Scene {
+    /// Runs `katai work-item list` at the time `now`, as a session that does not hold the
+    /// unit, and checks that the log of the unit stays as it is.
+    fn list_at(&self, now: Timestamp) -> String {
+        let read_log = || log_lines(self.paths.data_folder(), &self.unit);
+        let before = read_log();
+        let i = self.input_of("s2");
+        let text = list_work_items(&i, CHECKS_OF_TESTS, self.unit.number, now).unwrap();
+        assert_eq!(read_log(), before);
+        text
+    }
+
+    fn list(&self) -> String {
+        self.list_at(Timestamp::now())
+    }
+
+    /// Returns what the list says of the work item `slug`.
+    fn read_entry(&self, slug: &str) -> String {
+        find_entry(&self.list(), slug)
+    }
+
+    /// Writes the plans of `a` with the branch `low`, and of `b` with the branch `up` on top
+    /// of it, and approves both. `b` needs `a`. The branches do not exist yet.
+    fn plan_stack(&self) {
+        self.write_plan_with_needs("a", "low", "main", "none");
+        self.write_plan_with_needs("b", "up", "low", "a");
+        self.set_status("a", WorkItemStatus::Approved);
+        self.set_status("b", WorkItemStatus::Approved);
+    }
+
+    /// Does what `plan_stack` does, makes both branches as `make_stacked_branches` has them,
+    /// and returns the commits of `a`.
+    fn start_stack(&self) -> [CommitId; 2] {
+        self.plan_stack();
+        make_stacked_branches(self)
+    }
+
+    /// Runs `command`, which an entry printed, and checks that it runs in `folder`.
+    fn run_printed(&self, command: &[String], folder: &Path) {
+        let words: Vec<&str> = command.iter().map(String::as_str).collect();
+        assert_eq!(words[..2], ["git", "-C"]);
+        expect_folder(words[2], folder);
+        // The command names its folder, so it may start in any other.
+        run_git(&self.git, &self.main, &words[1..]);
+    }
+
+    /// Returns the files that the commits of `branch` after `below` change.
+    fn list_own_files(&self, below: &str, branch: &str) -> Vec<String> {
+        let range = format!("{below}..{branch}");
+        let arguments = ["log", "--reverse", "--format=", "--name-only", &range];
+        let text = self.git.read_text(&self.main, &arguments).unwrap();
+        text.lines()
+            .filter(|l| !l.is_empty())
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// Runs the rebase that the entry of `slug` prints for `branch`, which is checked out in
+    /// `worktree`. Checks that the branch then lies on the head of `below` with only the
+    /// commits that change `files`, and that the list says so.
+    fn follow_rebase(
+        &self,
+        slug: &str,
+        worktree: &Path,
+        below: &str,
+        branch: &str,
+        files: &[&str],
+    ) {
+        let entry = self.read_entry(slug);
+        let head = self.head_of(below);
+        expect_in(&entry, &[&format!("which is not the head of `{below}`.")]);
+        let [command] = &find_commands(&entry)[..] else {
+            panic!("there is not one command in:\n{entry}");
+        };
+        self.run_printed(command, worktree);
+        let merge_base = ["merge-base", below, branch];
+        let found = self.git.read_text(&self.main, &merge_base).unwrap();
+        assert_eq!(found.trim_end(), head.as_str());
+        assert_eq!(self.list_own_files(below, branch), files);
+        let on_head = format!("on {}, the head below it.", head.abbreviated());
+        expect_in(&self.read_entry(slug), &[&on_head]);
+    }
+
+    /// Makes a worktree for the branch `low`, which the scene has checked out nowhere.
+    fn add_worktree_of_low(&self) -> PathBuf {
+        run_git(
+            &self.git,
+            &self.main,
+            &["worktree", "add", "-q", "../low", "low"],
+        );
+        self.main.with_file_name("low")
+    }
+
+    /// Puts `b` below `a` in the merge order. Its branch does not move.
+    fn swap_order(&self) {
+        self.write_plan_with_needs("b", "up", "main", "none");
+        self.write_plan_with_needs("a", "low", "up", "none");
+    }
+
+    /// Changes the last commit of `low`, as the repair of a finding does.
+    fn rewrite_low(&self) {
+        self.git_in_worktree(&["switch", "-q", "low"]);
+        write_file(&self.worktree, "low-2.rs", "fn lower() {}\n");
+        self.git_in_worktree(&["commit", "-q", "-a", "--amend", "-m", "low"]);
+        self.git_in_worktree(&["switch", "-q", "up"]);
+    }
+
+    /// Puts the two commits of `low` on a new commit of `main`, and then removes git's record
+    /// of where each branch was.
+    fn rebase_low_and_lose_record(&self) {
+        self.push_to_main("other.rs", "low");
+        self.git_in_worktree(&["rebase", "-q", "origin/main"]);
+        self.git_in_worktree(&["switch", "-q", "up"]);
+        self.git_in_worktree(&["reflog", "expire", "--expire=all", "--all"]);
+    }
+}
+
+/// The rows on a work item without a branch, and on its plan.
+const PLAN_ROWS: &[SceneRow] = &[
+    SceneRow {
+        name: "no work item was started",
+        run: |s| {
+            s.plan_stack();
+            let text = s.list();
+            // The merge order is `a`, `b`, and a work item without a plan goes last.
+            let firsts: Vec<&str> = text
+                .split("\n\n")
+                .map(|entry| entry.lines().next().unwrap())
+                .collect();
+            assert_eq!(
+                firsts[1..],
+                [
+                    "a: needs nothing, merges into main",
+                    "b: needs a, merges into low",
+                    "c: no plan yet"
+                ]
+            );
+            expect_in(firsts[0], &["An agent at work does not show here."]);
+            let lower = find_entry(&text, "a");
+            expect_in(&lower, &["`low` does not exist yet.", "Not read yet"]);
+            expect_not_in(&lower, &["To run", "pull request", "review"]);
+            expect_in(
+                &find_entry(&text, "b"),
+                &["`up` does not exist yet. `a` has no branch yet."],
+            );
+        },
+    },
+    SceneRow {
+        name: "one work item was started, and another one needs it",
+        run: |s| {
+            s.plan_stack();
+            s.git_in_worktree(&["switch", "-q", "-c", "low", "origin/main"]);
+            let head = commit_file(&s.git, &s.worktree, "low.rs", "fn low() {}\n");
+            expect_in(&s.read_entry("b"), &["`a` has 1 commit and was not read."]);
+            s.read_change();
+            let text = s.list();
+            let was_read = format!("`a` has 1 commit and was read at {}.", head.abbreviated());
+            expect_in(&find_entry(&text, "b"), &[&was_read]);
+            let below = format!(
+                "`low` has 1 commit on {}, the head below it.",
+                s.base.abbreviated()
+            );
+            expect_in(
+                &find_entry(&text, "a"),
+                &[
+                    &below,
+                    "Read at the head, no finding open.",
+                    "Its pull request is not known: ",
+                ],
+            );
+            expect_not_in(&text, &["To run", GUESS]);
+
+            commit_file(&s.git, &s.worktree, "low.rs", "fn lower() {}\n");
+            let at = format!("Read at {}, no finding open.", head.abbreviated());
+            let new = "To run: follow-up-read, because no reader has read 1 commit";
+            expect_in(&s.read_entry("a"), &[&at, new]);
+        },
+    },
+    SceneRow {
+        name: "the plan is not approved",
+        run: |s| {
+            expect_in(
+                &s.read_entry("a"),
+                &[
+                    "Plan not approved, no finding open.",
+                    "To run: plan-read, because ",
+                ],
+            );
+            s.expect_to_run(CheckTarget::Plan, &["plan-read"]);
+            s.answer(&["plan-read"], "1. One.\n2. Two.\n");
+            let entry = s.read_entry("a");
+            // The state of the plan goes before everything else.
+            let second = entry.lines().nth(1).unwrap();
+            assert_eq!(second, "Plan not approved, 2 of 2 findings open.");
+            s.close("plan-read", "1, 2: ticket");
+            expect_in(&s.read_entry("a"), &["Plan not approved, nothing to run."]);
+        },
+    },
+    SceneRow {
+        name: "two plans name one base, and a need is merged later",
+        run: |s| {
+            s.write_plan_with_needs("a", "low", "main", "b");
+            s.write_plan_with_needs("b", "up", "main", "none");
+            let text = s.list();
+            let [_, shared, need] = text.lines().take(3).collect::<Vec<_>>()[..] else {
+                panic!("there are fewer lines in {text}");
+            };
+            expect_in(
+                shared,
+                &["The plans have to be mended: ", "`a`, `b`", "`main`"],
+            );
+            expect_in(need, &["The plans have to be mended: ", "`a` needs `b`"]);
+        },
+    },
+    SceneRow {
+        name: "a plan does not say what its work item needs",
+        run: |s| {
+            let plan = plan_path(&s.unit_folder(), "b");
+            fs::write(&plan, "Branch: up\nBase: main\nPR title: a title\n").unwrap();
+            let i = s.input_of("s2");
+            let e = list_work_items(&i, CHECKS_OF_TESTS, 1, Timestamp::now()).unwrap_err();
+            expect_in(&e.to_string(), &["b-plan.md", "Needs"]);
+        },
+    },
+];
+
+/// The rows on a branch that has to move.
+const REBASE_ROWS: &[SceneRow] = &[
+    SceneRow {
+        name: "the branch below has a new commit",
+        run: |s| {
+            let [_, tip] = s.start_stack();
+            s.git_in_worktree(&["switch", "-q", "low"]);
+            commit_file(&s.git, &s.worktree, "low-3.rs", "fn low() {}\n");
+            s.git_in_worktree(&["switch", "-q", "up"]);
+            let entry = s.read_entry("b");
+            expect_in(
+                &entry,
+                &[&format!("`up` has 1 commit on {}", tip.abbreviated())],
+            );
+            expect_not_in(&entry, &[GUESS]);
+            s.follow_rebase("b", &s.worktree, "low", "up", &["up.rs"]);
+        },
+    },
+    SceneRow {
+        name: "the branch below was rewritten",
+        run: |s| {
+            s.start_stack();
+            s.rewrite_low();
+            expect_not_in(&s.read_entry("b"), &[GUESS]);
+            s.follow_rebase("b", &s.worktree, "low", "up", &["up.rs"]);
+        },
+    },
+    SceneRow {
+        name: "the branch below was rewritten, and git lost its record",
+        run: |s| {
+            let lower = s.start_stack();
+            s.rebase_low_and_lose_record();
+            let [first, second] = lower
+                .each_ref()
+                .map(|c| format!("{} of `a`", c.abbreviated()));
+            expect_in(
+                &s.read_entry("b"),
+                &[
+                    GUESS,
+                    &format!("carry along commits that another work item has: {first}, {second}."),
+                ],
+            );
+        },
+    },
+    SceneRow {
+        name: "the branch below a work item without a commit was rewritten",
+        run: |s| {
+            let [_, tip] = s.start_stack();
+            s.git_in_worktree(&["reset", "-q", "--hard", "low"]);
+            s.rewrite_low();
+            expect_in(
+                &s.read_entry("b"),
+                &[&format!("`up` has no commit on {}", tip.abbreviated())],
+            );
+            s.follow_rebase("b", &s.worktree, "low", "up", &[]);
+        },
+    },
+    SceneRow {
+        name: "the work item was cut from the unit's base, and does not need the one below it",
+        run: |s| {
+            s.start_stack();
+            s.git_in_worktree(&["switch", "-q", "-C", "up", "origin/main"]);
+            commit_file(&s.git, &s.worktree, "up.rs", "fn up() {}\n");
+            s.write_plan_with_needs("b", "up", "low", "none");
+            s.follow_rebase("b", &s.worktree, "low", "up", &["up.rs"]);
+        },
+    },
+    SceneRow {
+        name: "the order changed after a reader was asked",
+        run: |s| {
+            s.start_stack();
+            for work_item in ["a", "b"] {
+                s.prepare_as("s1", work_item, &["code-read"]).unwrap();
+            }
+            s.swap_order();
+            expect_not_in(&s.read_entry("b"), &[GUESS]);
+            s.follow_rebase("b", &s.worktree, "origin/main", "up", &["up.rs"]);
+            // No worktree has the branch of the one that was passed.
+            let entry = s.read_entry("a");
+            expect_in(
+                &entry,
+                &[
+                    "No worktree has the branch checked out.",
+                    "`katai work-item start`",
+                ],
+            );
+            assert_eq!(find_commands(&entry), Vec::<Vec<String>>::new());
+            let worktree = s.add_worktree_of_low();
+            s.follow_rebase("a", &worktree, "up", "low", &["low-1.rs", "low-2.rs"]);
+        },
+    },
+    SceneRow {
+        name: "the order changed, and nothing says where the branch lay",
+        run: |s| {
+            let [first, second] = s.start_stack();
+            s.swap_order();
+            let (first, second) = (first.abbreviated(), second.abbreviated());
+            expect_in(
+                &s.read_entry("b"),
+                &[
+                    GUESS,
+                    "leave out commits that the unit's base lacks",
+                    first,
+                    second,
+                ],
+            );
+        },
+    },
+    SceneRow {
+        name: "the work item below was merged by squash",
+        run: |s| {
+            s.start_stack();
+            s.merge_low_by_squash();
+            s.set_status("a", WorkItemStatus::Merged);
+            expect_in(&s.read_entry("a"), &["Merged into the unit's base."]);
+            s.follow_rebase("b", &s.worktree, "origin/main", "up", &["up.rs"]);
+        },
+    },
+];
+
+/// Checks what the list says while the git command `operation`, which stopped at a conflict,
+/// is open in the worktree of `a`, and takes it back by the printed command.
+fn expect_open_operation(s: &Scene, operation: &str, argument: &str) {
+    s.write_plan_with_needs("a", "feed-a", "main", "none");
+    fail_git(&s.git, &s.worktree, &[operation, argument]);
+    let entry = s.read_entry("a");
+    expect_in(&entry, &[&format!("A {operation} is open there.")]);
+    let commands = find_commands(&entry);
+    let ends: Vec<&[String]> = commands.iter().map(|c| &c[3..]).collect();
+    assert_eq!(ends, [[operation, "--continue"], [operation, "--abort"]]);
+    s.run_printed(&commands[1], &s.worktree);
+    let entry = s.read_entry("a");
+    expect_in(&entry, &["nothing is uncommitted"]);
+    expect_not_in(&entry, &["is open there"]);
+}
+
+/// Gives the file `path` of the worktree a time `hours` ago.
+fn set_age(s: &Scene, path: &str, hours: u64) {
+    let time = SystemTime::now() - Duration::from_hours(hours);
+    let file = fs::File::options()
+        .write(true)
+        .open(s.worktree.join(path))
+        .unwrap();
+    file.set_modified(time).unwrap();
+}
+
+/// The rows on what a worktree holds that no commit does.
+const WORKTREE_ROWS: &[SceneRow] = &[
+    SceneRow {
+        name: "files are uncommitted",
+        run: |s| {
+            write_file(&s.worktree, "a/b.rs", "four\n");
+            set_age(s, "a/b.rs", 3);
+            expect_in(
+                &s.read_entry("a"),
+                &["1 file is uncommitted, and the last change was 3 hours ago."],
+            );
+            // A deleted file has no time of its own.
+            fs::remove_file(s.worktree.join("c/a/b.rs")).unwrap();
+            expect_in(
+                &s.read_entry("a"),
+                &["2 files are uncommitted, and the last change was less than a minute ago."],
+            );
+        },
+    },
+    SceneRow {
+        name: "a rebase is open",
+        run: |s| {
+            expect_open_operation(s, "rebase", "origin/feed-b");
+        },
+    },
+    SceneRow {
+        name: "a merge is open",
+        run: |s| {
+            expect_open_operation(s, "merge", "origin/feed-b~1");
+        },
+    },
+    SceneRow {
+        name: "a cherry-pick is open",
+        run: |s| {
+            expect_open_operation(s, "cherry-pick", "origin/feed-b~1");
+        },
+    },
+];
+
+/// The rows on the checks and the owner's review of a change.
+const CHECK_ROWS: &[SceneRow] = &[
+    SceneRow {
+        name: "readers did not answer, and a finding waits for the owner",
+        run: |s| {
+            s.start_stack();
+            s.git_in_worktree(&["switch", "-q", "low"]);
+            s.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
+            s.answer(&["code-read"], "1. One.\n2. Two.\n3. Three.\n");
+            s.close("code-read", "1: ticket\n2: question");
+            let text = s.list_at(a_time() + SignedDuration::from_mins(5));
+            expect_in(
+                &find_entry(&text, "a"),
+                &[
+                    "2 of 3 findings open.",
+                    "No answer yet: tests-read, prepared 5 minutes ago.",
+                ],
+            );
+            // The worktrees of readers have an `@` in their name.
+            expect_not_in(&text, &["@"]);
+        },
+    },
+    SceneRow {
+        name: "a review was shown, and then it is done",
+        run: |s| {
+            s.start_stack();
+            let text = s.list();
+            expect_in(&find_entry(&text, "a"), &["\nShown for review.\n"]);
+            expect_in(&find_entry(&text, "b"), &["\nNot shown for review.\n"]);
+            s.set_status("a", WorkItemStatus::Reviewed);
+            expect_in(&s.read_entry("a"), &["\nReview done.\n"]);
+        },
+    },
+];
+
+#[test]
+fn each_state_has_its_entry() {
+    run_rows(&[PLAN_ROWS, REBASE_ROWS, WORKTREE_ROWS, CHECK_ROWS]);
+}
+
+/// Returns an open pull request into `base` with the checks `checks`.
+fn open_pull_request(base: &str, checks: ChecksState) -> PullRequest {
+    PullRequest {
+        state: PullRequestState::Open,
+        checks,
+        base_branch: BranchName::try_from(base.to_owned()).unwrap(),
+        merged_at: None,
+        merge_commit: None,
+    }
+}
+
+/// Returns a pull request that was merged into `base` as `commit`, `minutes` after the unit
+/// started.
+fn merged_pull_request(base: &str, commit: &CommitId, minutes: i64) -> PullRequest {
+    PullRequest {
+        state: PullRequestState::Merged,
+        merged_at: Some(a_time() + SignedDuration::from_mins(minutes)),
+        merge_commit: Some(commit.clone()),
+        ..open_pull_request(base, ChecksState::Passed)
+    }
+}
+
+impl Scene {
+    /// Returns the list where the host has `pull_requests`, each with its branch. The
+    /// owner withdrew the approval of the work items in `withdrawn`.
+    fn list_with(&self, pull_requests: &[(&str, PullRequest)], withdrawn: &[&str]) -> String {
+        let cx = load_command_context(&self.input_of("s2")).unwrap();
+        let read = |branch: &BranchName, _| {
+            let found = pull_requests
+                .iter()
+                .find(|(name, _)| *name == branch.to_text());
+            Ok(found.map(|(_, p)| p.clone()))
+        };
+        let mut input = read_report_input(&cx, CHECKS_OF_TESTS, self.unit.number, read).unwrap();
+        for slug in withdrawn {
+            let review: &mut WorkItemReview =
+                input.reviews.get_mut(&Slug::parse(slug).unwrap()).unwrap();
+            review.approval_withdrawn = true;
+        }
+        read_and_format_list(&cx.git, &input, Timestamp::now()).unwrap()
+    }
+
+    /// Returns what the list says of `a` where its pull request has the checks `checks`.
+    fn read_entry_with_checks(&self, checks: ChecksState) -> String {
+        let text = self.list_with(&[("low", open_pull_request("main", checks))], &[]);
+        find_entry(&text, "a")
+    }
+
+    /// Writes the settings of the repository, with `line` among them.
+    fn set_setting(&self, line: &str) {
+        write_file(
+            &self.main,
+            ".katai/config.yaml",
+            &format!("base_branch: main\n{line}\n"),
+        );
+    }
+}
+
+/// The rows on an open or a closed pull request.
+const OPEN_PULL_REQUEST_ROWS: &[SceneRow] = &[
+    SceneRow {
+        name: "the checks of a pushed head",
+        run: |s| {
+            s.start_stack();
+            s.git_in_worktree(&["push", "-q", "origin", "low"]);
+            for (checks, text) in [
+                (ChecksState::Pending, "Pushed, CI runs."),
+                (ChecksState::Failed, "Pushed, CI failed."),
+                (ChecksState::Passed, "Pushed, CI passed."),
+                (ChecksState::None, "Pushed, the host shows no check."),
+            ] {
+                expect_in(&s.read_entry_with_checks(checks), &[text]);
+            }
+        },
+    },
+    SceneRow {
+        name: "who checks a pull request",
+        run: |s| {
+            s.start_stack();
+            for (settings, text) in [
+                ("ci_provider: github", "CI passed."),
+                (
+                    "ci_provider: local",
+                    "CI is `local`, and katai does not know its result.",
+                ),
+                (
+                    "ci_provider: skill\nci_skill: a-skill",
+                    "CI is `skill`, and katai does not know its result.",
+                ),
+                (
+                    "ci_provider: none\nci_skill: a-skill",
+                    "CI is `skill`, and katai does not know its result.",
+                ),
+                ("ci_provider: none", "the repository has no CI."),
+            ] {
+                s.set_setting(settings);
+                expect_in(&s.read_entry_with_checks(ChecksState::Passed), &[text]);
+            }
+        },
+    },
+    SceneRow {
+        name: "the head is not pushed, or the pull request is missing or closed",
+        run: |s| {
+            s.start_stack();
+            expect_in(
+                &s.read_entry_with_checks(ChecksState::Passed),
+                &["The newest commits are not pushed, CI passed."],
+            );
+            expect_in(
+                &find_entry(&s.list_with(&[], &[]), "a"),
+                &["It has no pull request yet."],
+            );
+            let closed = PullRequest {
+                state: PullRequestState::Closed,
+                ..open_pull_request("main", ChecksState::Passed)
+            };
+            let text = s.list_with(&[("low", closed)], &[]);
+            expect_in(&find_entry(&text, "a"), &["Its pull request is closed."]);
+        },
+    },
+    SceneRow {
+        name: "the approval was withdrawn",
+        run: |s| {
+            s.start_stack();
+            let text = s.list_with(&[], &["a", "b"]);
+            // Only the review of `a` was shown.
+            expect_in(
+                &find_entry(&text, "a"),
+                &["Approval withdrawn, and shown for review again."],
+            );
+            expect_in(
+                &find_entry(&text, "b"),
+                &["Approval withdrawn, and not shown for review again."],
+            );
+        },
+    },
+    SceneRow {
+        name: "the order changed, and the pull request still has its old base",
+        run: |s| {
+            s.start_stack();
+            s.git_in_worktree(&["push", "-q", "origin", "low", "up"]);
+            s.swap_order();
+            let pull_requests = [
+                ("low", open_pull_request("main", ChecksState::Passed)),
+                ("up", open_pull_request("low", ChecksState::Passed)),
+            ];
+            let text = s.list_with(&pull_requests, &[]);
+            let entry = find_entry(&text, "b");
+            expect_not_in(&entry, &[GUESS]);
+            s.run_printed(&find_commands(&entry)[0], &s.worktree);
+            assert_eq!(s.list_own_files("origin/main", "up"), ["up.rs"]);
+        },
+    },
+];
+
+/// The rows on a pull request that was merged.
+const MERGED_PULL_REQUEST_ROWS: &[SceneRow] = &[
+    SceneRow {
+        name: "it was merged before its status says so",
+        run: |s| {
+            s.start_stack();
+            s.merge_low_by_squash();
+            s.set_status("a", WorkItemStatus::Reviewed);
+            let merged = merged_pull_request("main", &s.head_of("origin/main"), 1);
+            let text = s.list_with(&[("low", merged)], &[]);
+            let entry = find_entry(&text, "a");
+            expect_in(&entry, &["Merged into the unit's base."]);
+            expect_not_in(&entry, &["review", "Read at", "pull request"]);
+            // The one above now lies on the unit's base.
+            expect_in(
+                &find_entry(&text, "b"),
+                &["which is not the head of `origin/main`."],
+            );
+        },
+    },
+    SceneRow {
+        name: "nobody fetched its merge",
+        run: |s| {
+            s.start_stack();
+            let old = s.head_of("origin/main");
+            s.merge_low_by_squash();
+            let merged = merged_pull_request("main", &s.head_of("origin/main"), 1);
+            // The clone looks as if the merge had been made elsewhere.
+            let reference = "refs/remotes/origin/main";
+            s.git_in_worktree(&["update-ref", reference, old.as_str()]);
+            let pull_requests = [("low", merged)];
+            let entry = find_entry(&s.list_with(&pull_requests, &[]), "b");
+            expect_in(&entry, &["this clone does not have that merge yet"]);
+            expect_not_in(&entry, &["rebase"]);
+            s.run_printed(&find_commands(&entry)[0], &s.main);
+            let entry = find_entry(&s.list_with(&pull_requests, &[]), "b");
+            expect_in(&entry, &["which is not the head of `origin/main`."]);
+        },
+    },
+    SceneRow {
+        name: "it was merged into the branch of another work item",
+        run: |s| {
+            s.start_stack();
+            let head = s.head_of("up");
+            let read_entry = |low: PullRequest| {
+                let up = merged_pull_request("low", &head, 5);
+                find_entry(&s.list_with(&[("low", low), ("up", up)], &[]), "b")
+            };
+            let not_on_base = "merged into `low`, and its code is not on the unit's base.";
+            let open = open_pull_request("main", ChecksState::Passed);
+            expect_in(&read_entry(open), &[not_on_base]);
+            // The time says whether the merge of the other one brought this one along.
+            let base = s.head_of("origin/main");
+            let earlier = merged_pull_request("main", &base, 4);
+            expect_in(&read_entry(earlier), &[not_on_base]);
+            let later = merged_pull_request("main", &base, 6);
+            expect_in(&read_entry(later), &["Merged into the unit's base."]);
+        },
+    },
+];
+
+#[test]
+fn each_state_of_a_pull_request_has_its_entry() {
+    run_rows(&[OPEN_PULL_REQUEST_ROWS, MERGED_PULL_REQUEST_ROWS]);
+}

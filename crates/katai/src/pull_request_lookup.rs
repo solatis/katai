@@ -20,7 +20,7 @@ use crate::repository_state::{
 };
 use crate::settings::format_name_list;
 use crate::slug::Slug;
-use crate::stage_settings::{CiProvider, SkillName};
+use crate::stage_settings::{CI_PROVIDER, CI_SKILL, CiProvider, LayeredSettings, SkillName};
 use crate::steps::format::{
     format_call_command, format_command_section, format_placeholder, join_parts,
 };
@@ -227,6 +227,16 @@ pub struct CiSettings {
 }
 
 impl CiSettings {
+    /// Takes the two settings out of `s`.
+    pub fn from_settings(s: &LayeredSettings) -> Self {
+        Self {
+            provider: s.resolve(&CI_PROVIDER).copied(),
+            // There is no skill where the setting is missing, and none where the owner set
+            // it to `none`.
+            skill: s.resolve(&CI_SKILL).cloned().flatten(),
+        }
+    }
+
     /// Says whether a service or a skill checks the pull requests, so that the
     /// session has a place to look for a check that the host does not show.
     pub fn has_check_service(&self) -> bool {

@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use jiff::Timestamp;
 
@@ -14,24 +14,29 @@ use crate::branch_points::{
     BranchPoint, WorkItemStack, find_base_branch_tip, find_branch_point, find_branch_tip,
     list_work_items_above,
 };
-use crate::checks::CheckTask;
+use crate::checks::{CheckDefinition, CheckTarget, CheckTask, count_findings};
+use crate::checks_report::{
+    CheckToRun, ChecksReport, ChecksReportError, compute_checks_report, format_age,
+    format_unanswered_task, read_checks_report_input, read_unread_changes,
+};
 use crate::code_host::PullRequestReadError;
 use crate::commit_id::CommitId;
-use crate::event::WorkItem;
+use crate::event::{WorkItem, WorkItemStatus};
 use crate::files::{FileError, read_change_time};
 use crate::git_queries::{
-    CommitPatch, OperationInProgress, Worktree, count_commits, find_fork_point,
-    find_origin_branch_commit, has_commit, is_ancestor, list_commit_patches,
+    CommitPatch, OperationInProgress, Worktree, compose_fetch_arguments, count_commits,
+    find_fork_point, find_origin_branch_commit, has_commit, is_ancestor, list_commit_patches,
     list_commits_made_on_branch, read_commit_time, read_worktree_status, select_unmatched_commits,
 };
 use crate::merge_order::MergeOrder;
 use crate::plan_header::PlanHeader;
-use crate::programs::{Git, GitQueryError};
+use crate::programs::{Git, GitQueryError, escape_control_characters};
 use crate::pull_request_lookup::CiSettings;
 use crate::read_model::WorkItemReview;
 use crate::repository_state::{BranchName, ChecksState, PullRequest, PullRequestState};
 use crate::slug::Slug;
 use crate::stage_settings::CiProvider;
+use crate::word_enum::WordEnum as _;
 
 /// Why katai cannot say where a work item stands.
 #[derive(Debug)]
@@ -39,6 +44,9 @@ pub enum WorkItemReportError {
     Git(GitQueryError),
     /// The time of an uncommitted file could not be read.
     File(FileError),
+    /// The tasks and the answers of its checks, or what of its change is new, could not be
+    /// read.
+    Checks(ChecksReportError),
     /// The branch has no commit in common with the unit's base or the branch of another
     /// work item.
     UnrelatedBranch {
@@ -51,6 +59,7 @@ impl fmt::Display for WorkItemReportError {
         match self {
             Self::Git(e) => e.fmt(f),
             Self::File(e) => e.fmt(f),
+            Self::Checks(e) => e.fmt(f),
             Self::UnrelatedBranch { branch } => write!(
                 f,
                 "the branch `{branch}` has no commit in common with the base branch of the unit"
@@ -64,6 +73,7 @@ impl Error for WorkItemReportError {
         match self {
             Self::Git(e) => Some(e),
             Self::File(e) => Some(e),
+            Self::Checks(e) => Some(e),
             Self::UnrelatedBranch { .. } => None,
         }
     }
@@ -83,6 +93,11 @@ pub struct WorkItemReportInput {
     /// The owner's review of each work item, as the server gave it.
     pub reviews: BTreeMap<Slug, WorkItemReview>,
     pub ci: CiSettings,
+    /// The worktrees of the repository, as `list_worktrees` returns them.
+    pub worktrees: Vec<Worktree>,
+    pub work_unit_folder: PathBuf,
+    /// The checks that katai has.
+    pub definitions: &'static [CheckDefinition],
 }
 
 /// How the branch of a work item stands to its base branch, which is the branch of the work
@@ -606,7 +621,6 @@ pub struct PullRequestReport {
     /// Whether `origin` had the head of the branch at the last push or fetch.
     pub is_pushed: bool,
     pub checks: PullRequestChecks,
-    pub review: WorkItemReview,
 }
 
 /// Returns how the pull request of the work item `slug` stands, or `None` where it has none.
@@ -630,6 +644,437 @@ fn read_pull_request_report(
         state: p.state,
         is_pushed: pushed.as_ref() == head,
         checks: select_pull_request_checks(&i.ci, p),
-        review: i.reviews[slug],
     })))
+}
+
+/// Everything that the list says of one work item.
+pub struct WorkItemReport {
+    pub work_item: WorkItem,
+    /// `None` where the work item has no plan. Its slug and its status are then all that is
+    /// known of it.
+    pub planned: Option<PlannedWorkItemReport>,
+}
+
+/// What a `WorkItemReport` has for a work item with a plan.
+pub struct PlannedWorkItemReport {
+    pub needs: Vec<Slug>,
+    pub branch: BranchName,
+    /// The branch in the line `Base:` of the plan.
+    pub base_branch: BranchName,
+    /// `None` where the branch does not exist.
+    pub head: Option<CommitId>,
+    pub branch_status: BranchStatus,
+    /// `None` where no worktree has the branch checked out.
+    pub worktree: Option<WorktreeReport>,
+    /// Before the approval what has to run for the plan, and after it what has to run for
+    /// the change.
+    pub checks: ChecksReport<'static>,
+    /// `None` where there is none. The error says in one line why katai does not know it.
+    pub pull_request: Result<Option<PullRequestReport>, String>,
+}
+
+/// Says whether the owner has not approved the plan of a work item with the status `s` yet.
+fn is_before_approval(s: Option<WorkItemStatus>) -> bool {
+    matches!(s, None | Some(WorkItemStatus::Draft))
+}
+
+/// Says whether a change can have something to read in a branch with the status `s`.
+fn has_commits(s: &BranchStatus) -> bool {
+    match s {
+        BranchStatus::NoBranch => false,
+        BranchStatus::NoRebaseNeeded { commit_count, .. }
+        | BranchStatus::NeedsRebase { commit_count, .. } => *commit_count > 0,
+        // Nobody counted them.
+        BranchStatus::BaseNotFetched { .. }
+        | BranchStatus::MergedIntoUnitBase
+        | BranchStatus::MergedIntoOtherBranch { .. } => true,
+    }
+}
+
+/// Reads everything that the list says of the work item `w`.
+pub fn read_work_item_report(
+    git: &Git,
+    i: &WorkItemReportInput,
+    w: &WorkItem,
+) -> Result<WorkItemReport, WorkItemReportError> {
+    let Some(header) = i.stack.plan_headers.get(&w.slug) else {
+        return Ok(WorkItemReport {
+            work_item: w.clone(),
+            planned: None,
+        });
+    };
+    let folder = &i.main_worktree;
+    let target = if is_before_approval(w.status) {
+        CheckTarget::Plan
+    } else {
+        CheckTarget::Change
+    };
+    let of_checks = read_checks_report_input(
+        git,
+        folder,
+        &i.work_unit_folder,
+        &w.slug,
+        i.stack.clone(),
+        target,
+        i.definitions,
+    )
+    .map_err(WorkItemReportError::Checks)?;
+    let branch_status = read_branch_status(git, i, w, &of_checks.tasks)?;
+    let unread = read_unread_changes(git, folder, &of_checks, i.definitions)
+        .map_err(WorkItemReportError::Git)?;
+    // The list does not say how many lines are new. To count them git looks at each changed
+    // file.
+    let mut checks =
+        compute_checks_report(&of_checks, unread.as_ref(), None, target, i.definitions);
+    if target == CheckTarget::Change && !has_commits(&branch_status) {
+        // A check of the change would count as never prepared, and there is no change.
+        checks.to_run.clear();
+    }
+    let head = find_branch_tip(git, folder, &header.branch)
+        .map_err(WorkItemReportError::Git)?
+        .map(|tip| tip.commit);
+    let pull_request = read_pull_request_report(git, i, &w.slug, &header.branch, head.as_ref())
+        .map_err(WorkItemReportError::Git)?;
+    Ok(WorkItemReport {
+        work_item: w.clone(),
+        planned: Some(PlannedWorkItemReport {
+            needs: header.needs.clone(),
+            branch: header.branch.clone(),
+            base_branch: header.base_branch.clone(),
+            head,
+            branch_status,
+            worktree: read_worktree_report(git, &i.worktrees, &header.branch)?,
+            checks,
+            pull_request,
+        }),
+    })
+}
+
+/// Returns the command line `git -C <folder> <arguments>`, each word quoted for a shell where
+/// it needs it, because whoever reads the line runs it as it is printed.
+fn format_git_command(folder: &Path, arguments: &[&str]) -> String {
+    let folder = folder.display().to_string();
+    let words = ["git", "-C", &folder]
+        .into_iter()
+        .chain(arguments.iter().copied());
+    shlex::try_join(words).expect("neither a path nor the name of a branch holds a NUL byte")
+}
+
+/// Returns the number of commits `n` with its noun.
+fn format_commit_count(n: u64) -> String {
+    match n {
+        0 => "no commit".to_owned(),
+        1 => "1 commit".to_owned(),
+        n => format!("{n} commits"),
+    }
+}
+
+/// Lists commits with the work item that has each, as `` 9e01d4a of `feed-store` ``.
+fn format_foreign_commits(commits: &[(CommitId, Slug)]) -> String {
+    let texts: Vec<_> = commits
+        .iter()
+        .map(|(c, slug)| format!("{} of `{slug}`", c.abbreviated()))
+        .collect();
+    texts.join(", ")
+}
+
+/// The sentence on a branch point that is a guess.
+const GUESS_TEXT: &str = "That commit is a guess, because git's record of the branches does not say for sure where the commits of this work item start.";
+
+/// Returns what the entry of a work item says of the rebase that it needs.
+fn format_rebase(
+    p: &PlannedWorkItemReport,
+    onto: &str,
+    branch_point: &BranchPoint,
+    foreign_commits: &[(CommitId, Slug)],
+    dropped_commits: &[CommitId],
+) -> Vec<String> {
+    let mut lines = Vec::new();
+    if branch_point.is_guess {
+        lines.push(GUESS_TEXT.to_owned());
+    }
+    if !foreign_commits.is_empty() {
+        lines.push(format!(
+            "The rebase would carry along commits that another work item has: {}.",
+            format_foreign_commits(foreign_commits)
+        ));
+    }
+    if !dropped_commits.is_empty() {
+        let dropped: Vec<_> = dropped_commits.iter().map(CommitId::abbreviated).collect();
+        lines.push(format!(
+            "The rebase would leave out commits that the unit's base lacks, which is right only where another work item has them: {}.",
+            dropped.join(", ")
+        ));
+    }
+    match &p.worktree {
+        None => lines.push(
+            "No worktree has the branch checked out. `katai work-item start` makes one and prints the rebase.".to_owned(),
+        ),
+        // git refuses a rebase until the open operation is finished or taken back, and the
+        // next list prints it then.
+        Some(WorktreeReport {
+            operation_in_progress: Some(_),
+            ..
+        }) => {}
+        Some(t) => {
+            let arguments = ["rebase", "--onto", onto, branch_point.commit.as_str()];
+            lines.push("To move it:".to_owned());
+            lines.push(format_git_command(&t.path, &arguments));
+        }
+    }
+    lines
+}
+
+/// Returns what the entry of the work item `needed` says to one that needs it and has no
+/// branch yet.
+fn format_needed_work_item(needed: &WorkItemReport) -> String {
+    let slug = &needed.work_item.slug;
+    let Some(p) = &needed.planned else {
+        return format!("`{slug}` has no plan yet.");
+    };
+    match &p.branch_status {
+        BranchStatus::NoBranch => format!("`{slug}` has no branch yet."),
+        BranchStatus::MergedIntoUnitBase => format!("`{slug}` is merged into the unit's base."),
+        BranchStatus::MergedIntoOtherBranch { branch } => {
+            format!("`{slug}` is merged into `{branch}`.")
+        }
+        BranchStatus::BaseNotFetched { .. } => format!("`{slug}` has a branch."),
+        BranchStatus::NoRebaseNeeded { commit_count, .. }
+        | BranchStatus::NeedsRebase { commit_count, .. } => {
+            let count = format_commit_count(*commit_count);
+            let reading = match find_last_read_commit(&p.checks) {
+                Some(commit) => format!("was read at {}", commit.abbreviated()),
+                None => "was not read".to_owned(),
+            };
+            format!("`{slug}` has {count} and {reading}.")
+        }
+    }
+}
+
+/// Returns what the entry of a work item says of its branch. `needed` are the reports on the
+/// work items that it needs.
+fn format_branch(
+    i: &WorkItemReportInput,
+    p: &PlannedWorkItemReport,
+    needed: &[&WorkItemReport],
+) -> Vec<String> {
+    let branch = &p.branch;
+    match &p.branch_status {
+        BranchStatus::NoBranch => {
+            let needed = needed.iter().map(|r| format_needed_work_item(r));
+            let first = format!("The branch `{branch}` does not exist yet.");
+            vec![
+                std::iter::once(first)
+                    .chain(needed)
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            ]
+        }
+        BranchStatus::NoRebaseNeeded {
+            commit_count,
+            branch_point,
+            foreign_commits,
+        } => {
+            let count = format_commit_count(*commit_count);
+            let start = branch_point.commit.abbreviated();
+            let mut lines = vec![format!(
+                "The branch `{branch}` has {count} on {start}, the head below it."
+            )];
+            if branch_point.is_guess {
+                lines.push(GUESS_TEXT.to_owned());
+            }
+            if !foreign_commits.is_empty() {
+                lines.push(format!(
+                    "Another work item has some of these commits too: {}.",
+                    format_foreign_commits(foreign_commits)
+                ));
+            }
+            lines
+        }
+        BranchStatus::NeedsRebase {
+            commit_count,
+            onto,
+            branch_point,
+            foreign_commits,
+            dropped_commits,
+        } => {
+            let count = format_commit_count(*commit_count);
+            let start = branch_point.commit.abbreviated();
+            let first = format!(
+                "The branch `{branch}` has {count} on {start}, which is not the head of `{onto}`."
+            );
+            let rebase = format_rebase(p, onto, branch_point, foreign_commits, dropped_commits);
+            std::iter::once(first).chain(rebase).collect()
+        }
+        BranchStatus::BaseNotFetched { base } => {
+            let arguments = compose_fetch_arguments(base);
+            vec![
+                format!(
+                    "The host merged a work item into `{base}`, and this clone does not have that merge yet. Fetch it, and then list the work items again:"
+                ),
+                format_git_command(&i.main_worktree, &arguments.each_ref().map(String::as_str)),
+            ]
+        }
+        BranchStatus::MergedIntoUnitBase => vec!["Merged into the unit's base.".to_owned()],
+        BranchStatus::MergedIntoOtherBranch { branch } => vec![format!(
+            "Its pull request was merged into `{branch}`, and its code is not on the unit's base."
+        )],
+    }
+}
+
+/// Returns what the entry of a work item says of the worktree `t`.
+fn format_worktree(t: &WorktreeReport, now: Timestamp) -> Vec<String> {
+    let count = match t.uncommitted_file_count {
+        0 => "nothing is uncommitted".to_owned(),
+        1 => "1 file is uncommitted".to_owned(),
+        n => format!("{n} files are uncommitted"),
+    };
+    let age = format_age(t.changed_at, now);
+    let path = t.path.display();
+    let mut lines = vec![format!(
+        "In {path} {count}, and the last change was {age} ago."
+    )];
+    if let Some(o) = t.operation_in_progress {
+        let command = o.git_command();
+        lines.push(format!(
+            "A {command} is open there. To finish it, or to take it back:"
+        ));
+        lines.extend(
+            ["--continue", "--abort"].map(|end| format_git_command(&t.path, &[command, end])),
+        );
+    }
+    lines
+}
+
+/// Returns the commit at which the change of a work item was last read, or `None` where no
+/// reader of it has answered.
+fn find_last_read_commit<'a>(r: &'a ChecksReport) -> Option<&'a CommitId> {
+    r.tasks
+        .iter()
+        // Only the task of a change says what its branch lay on.
+        .filter(|t| t.answer.is_some() && t.header.stack_snapshot.is_some())
+        .max_by_key(|t| t.header.prepared_at)
+        .map(|t| &t.header.commit)
+}
+
+/// Returns what the entry of a work item with the status `status` says of its checks.
+fn format_checks(
+    p: &PlannedWorkItemReport,
+    status: Option<WorkItemStatus>,
+    now: Timestamp,
+) -> Vec<String> {
+    let r = &p.checks;
+    let counts = count_findings(&r.tasks);
+    let is_quiet = r.to_run.is_empty() && r.unanswered.is_empty();
+    let findings = match counts.open() {
+        0 if is_before_approval(status) && is_quiet => "nothing to run".to_owned(),
+        0 => "no finding open".to_owned(),
+        open => format!("{open} of {} findings open", counts.total()),
+    };
+    let reading = if is_before_approval(status) {
+        "Plan not approved".to_owned()
+    } else {
+        match find_last_read_commit(r) {
+            None => "Not read yet".to_owned(),
+            read if read == p.head.as_ref() => "Read at the head".to_owned(),
+            Some(commit) => format!("Read at {}", commit.abbreviated()),
+        }
+    };
+    let unanswered = r.unanswered.iter().map(|t| format_unanswered_task(t, now));
+    std::iter::once(format!("{reading}, {findings}."))
+        .chain(unanswered)
+        .chain(r.to_run.iter().filter_map(CheckToRun::describe))
+        .collect()
+}
+
+/// Returns what the entry of a work item says of its open or closed pull request `p`.
+fn format_pull_request(p: &PullRequestReport) -> String {
+    if p.state == PullRequestState::Closed {
+        return "Its pull request is closed.".to_owned();
+    }
+    let push = if p.is_pushed {
+        "Pushed"
+    } else {
+        "The newest commits are not pushed"
+    };
+    let checks = match p.checks {
+        PullRequestChecks::OnHost(ChecksState::None) => "the host shows no check".to_owned(),
+        PullRequestChecks::OnHost(ChecksState::Pending) => "CI runs".to_owned(),
+        PullRequestChecks::OnHost(ChecksState::Passed) => "CI passed".to_owned(),
+        PullRequestChecks::OnHost(ChecksState::Failed) => "CI failed".to_owned(),
+        PullRequestChecks::OutsideHost(provider) => format!(
+            "CI is `{}`, and katai does not know its result",
+            provider.word()
+        ),
+        PullRequestChecks::NoCi => "the repository has no CI".to_owned(),
+    };
+    format!("{push}, {checks}.")
+}
+
+/// Returns what the entry of a work item with the status `status` says of the owner's
+/// review `v`.
+fn format_review(v: WorkItemReview, status: Option<WorkItemStatus>) -> String {
+    let text = match (status, v.approval_withdrawn, v.is_shown) {
+        (Some(WorkItemStatus::Reviewed), ..) => "Review done.",
+        (_, true, true) => "Approval withdrawn, and shown for review again.",
+        (_, true, false) => "Approval withdrawn, and not shown for review again.",
+        (_, false, true) => "Shown for review.",
+        (_, false, false) => "Not shown for review.",
+    };
+    text.to_owned()
+}
+
+/// Returns the entry of a work item, as the list and the task print it: a line that names it,
+/// and below it the lines on what is known. `needed` are the reports on the work items that
+/// it needs, and `now` is the present time.
+pub fn format_work_item_report(
+    i: &WorkItemReportInput,
+    r: &WorkItemReport,
+    needed: &[&WorkItemReport],
+    now: Timestamp,
+) -> Vec<String> {
+    let WorkItem { slug, status, .. } = &r.work_item;
+    let Some(p) = &r.planned else {
+        return vec![format!("{slug}: no plan yet")];
+    };
+    let needs = if p.needs.is_empty() {
+        "nothing".to_owned()
+    } else {
+        p.needs
+            .iter()
+            .map(Slug::as_str)
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let first = format!("{slug}: needs {needs}, merges into {}", p.base_branch);
+    let mut lines = format_branch(i, p, needed);
+    lines.extend(p.worktree.iter().flat_map(|t| format_worktree(t, now)));
+    let is_merged = matches!(
+        p.branch_status,
+        BranchStatus::MergedIntoUnitBase | BranchStatus::MergedIntoOtherBranch { .. }
+    );
+    if !is_merged {
+        let checks = format_checks(p, *status, now);
+        // Before the approval the state of the plan comes first, because nothing below it
+        // matters yet.
+        let place = if is_before_approval(*status) {
+            0
+        } else {
+            lines.len()
+        };
+        lines.splice(place..place, checks);
+        // Without a branch there is nothing to push or to review.
+        if p.head.is_some() {
+            lines.push(match &p.pull_request {
+                Err(reason) => format!("Its pull request is not known: {reason}."),
+                Ok(Some(pull_request)) => format_pull_request(pull_request),
+                Ok(None) => "It has no pull request yet.".to_owned(),
+            });
+            lines.push(format_review(i.reviews[slug], *status));
+        }
+    }
+    std::iter::once(first)
+        .chain(lines.into_iter().map(|line| format!("  {line}")))
+        .map(|line| escape_control_characters(&line))
+        .collect()
 }

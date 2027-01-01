@@ -28,14 +28,6 @@ mod git_queries;
 mod install;
 mod lint;
 mod log;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the list of the work items of a unit, a later commit of this milestone, prints the merge order"
-    )
-)]
-#[cfg_attr(test, allow(dead_code))]
 mod merge_order;
 mod plan_header;
 mod programs;
@@ -80,14 +72,7 @@ mod typed_key;
 mod url_host;
 mod word_enum;
 mod work_item_activity;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the list of the work items of a unit, a later commit of this milestone, prints the reports"
-    )
-)]
-#[cfg_attr(test, allow(dead_code))]
+mod work_item_command;
 mod work_item_report;
 mod work_unit_change;
 mod workflow;
@@ -146,6 +131,7 @@ use crate::step_command::{
     CONFIG_OPTION, HOME_OPTION, StepCommandError, parse_step_options, run_step_command,
 };
 use crate::word_enum::WordEnum;
+use crate::work_item_command::list_work_items;
 use crate::work_unit_change::format_work_unit_changes;
 
 /// The command line of katai.
@@ -332,6 +318,18 @@ struct WorkUnitStatusOptions {
 /// The commands on work items.
 #[derive(Subcommand)]
 enum WorkItemCommand {
+    /// Prints where each work item of a unit stands, in the order in which they are
+    /// merged: what it needs, its branch with its commits, what is not committed, its
+    /// checks and its pull request. Where a branch has to move, it prints the rebase
+    /// that moves it. It also says which lines `Base:` and `Needs:` of the plans do not
+    /// fit together. The command reads the plans, git and the code host at each call, and
+    /// prints the rest where the host gives no answer. It changes nothing, and each
+    /// session of a coding agent can run it.
+    List {
+        /// The number of the unit.
+        #[arg(long)]
+        work_unit: u32,
+    },
     /// Corrects a wrong status of a work item, and prints each state that it
     /// changed. A session runs it only where the owner said so in words, and never
     /// by its own judgement. Where the change leaves a unit in flight with its brief
@@ -811,6 +809,22 @@ fn submit_answer_from_stdin(
     Ok(())
 }
 
+/// Runs `katai work-item list` with the folders that `o` names, and prints the list. Fails as
+/// `read_session_and_paths` and `list_work_items` do.
+fn print_work_item_list(o: RawPathOverrides, work_unit_number: u32) -> Result<(), Box<dyn Error>> {
+    let (caller, f) = read_session_and_paths(o)?;
+    let input = CommandInput {
+        paths: &f,
+        folder: &env::current_dir()?,
+        caller,
+    };
+    print!(
+        "{}",
+        list_work_items(&input, CHECKS, work_unit_number, Timestamp::now())?
+    );
+    Ok(())
+}
+
 /// Returns the line that `katai settings set` prints for the change `c`: the
 /// setting with its new value and what it was before, as
 /// `merge_style: "squash" (was "merge-commit")`, `(was not set)`,
@@ -1249,6 +1263,9 @@ fn main() -> ExitCode {
             status,
             reopen,
         }) => set_status(o, work_unit, build_status_correction(&status), reopen).map(succeeded),
+        Command::WorkItem(WorkItemCommand::List { work_unit }) => {
+            print_work_item_list(o, work_unit).map(succeeded)
+        }
         Command::WorkItem(WorkItemCommand::SetStatus {
             work_unit,
             work_item,
