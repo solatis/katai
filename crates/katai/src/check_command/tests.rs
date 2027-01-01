@@ -514,11 +514,17 @@ fn check_answers_are_refused(scene: &Scene) {
     let input = scene.check_file("a-code-read-2-input.diff");
     let no_header = scene.check_file("a-note-task.md");
     fs::write(&no_header, "a note\n").unwrap();
+    // The last line of its header is wrong. Without that line it would be the task of a plan.
+    let damaged = scene.check_file("a-damaged-task.md");
+    let text = fs::read_to_string(&task).unwrap();
+    let text = text.replace("Other work items: ", "Other work items: x ");
+    fs::write(&damaged, text).unwrap();
 
     let before = files_below(&scene.unit_folder());
     let is_no_task = |e: &CheckCommandError| matches!(e, CheckCommandError::NotATask { .. });
     // The last path has the name of a task, and no file is there.
-    for path in [&copy, &input, &no_header, &scene.check_file("b-task.md")] {
+    let missing = scene.check_file("b-task.md");
+    for path in [&copy, &input, &no_header, &damaged, &missing] {
         let e = scene.submit_as("s1", path, "no findings\n").unwrap_err();
         assert!(is_no_task(&e), "{}: {e:?}", path.display());
     }
@@ -536,7 +542,7 @@ fn check_answers_are_refused(scene: &Scene) {
     );
     assert_eq!(files_below(&scene.unit_folder()), before);
 
-    for left in [no_header, copy] {
+    for left in [no_header, damaged, copy] {
         fs::remove_file(left).unwrap();
     }
 }

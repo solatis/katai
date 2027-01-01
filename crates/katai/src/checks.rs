@@ -334,15 +334,20 @@ pub fn parse_check_task_header(text: &str) -> Option<CheckTaskHeader> {
     // Only katai writes a task, so nobody needs to know which line is wrong.
     let mut lines = text.lines();
     let mut next_value = |key: &str| Some(lines.next()?.strip_prefix(key)?.to_owned());
-    Some(CheckTaskHeader {
+    let mut header = CheckTaskHeader {
         work_unit_number: next_value(UNIT_KEY)?.parse().ok()?,
         work_item: next_value(WORK_ITEM_KEY)?.try_into().ok()?,
         check: next_value(CHECK_KEY)?.try_into().ok()?,
         commit: next_value(COMMIT_KEY)?.try_into().ok()?,
         prepared_at: next_value(PREPARED_AT_KEY)?.parse().ok()?,
-        // An empty line ends the header, so the one of a plan has no more lines here.
-        stack_snapshot: parse_stack_snapshot(lines),
-    })
+        stack_snapshot: None,
+    };
+    // An empty line ends the header, so the one of a plan has no more lines here.
+    let mut rest = lines.take_while(|line| !line.is_empty()).peekable();
+    if rest.peek().is_some() {
+        header.stack_snapshot = Some(parse_stack_snapshot(rest)?);
+    }
+    Some(header)
 }
 
 /// The end of the name of every task file.
