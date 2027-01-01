@@ -609,7 +609,8 @@ fn write_seed_run_at_breakdown(
     let main = main.to_str().unwrap().replace('\\', "/");
     // The server takes the name that the log gives, but a command that writes into the
     // unit's folder works the name out from the path, so the name has to be the real
-    // one.
+    // one. It is the name of the worktree's folder and the first six hex digits of a
+    // hash of its path, as `repository_folder_name` in `src/files.rs` makes it.
     let hash = Sha256::digest(main.as_bytes());
     let repository_folder_name = format!("main-{:02x}{:02x}{:02x}", hash[0], hash[1], hash[2]);
     let id = |n: u32| format!("0193a1e0-7b1c-7000-8000-{n:012}");
@@ -638,6 +639,7 @@ fn write_seed_run_at_breakdown(
     let holder = serde_json::json!({"holder": agent});
     let run = serde_json::json!({"stage": "seed", "worktree": main});
     let mut step = serde_json::json!({
+        // The id of a run is the id of its event `run_started`, which is number 4 below.
         "run": id(4),
         "stage": "seed",
         "step": "breakdown",
@@ -779,6 +781,8 @@ fn read_correction_origins(log: &Path) -> Vec<(PathBuf, Option<String>)> {
 /// task belongs to the check `code-audit` and is written here. Returns what the command
 /// printed on stderr.
 fn hand_in_answer(home: &Path, main: &Path, log: &Path, work_item: &str) -> String {
+    // A line that starts with a number, a period and a space is a finding. The place and
+    // the text after it are free.
     let finding = "1. a.rs:3 | `$HOME` is \"quoted\" and isn't read";
     let checks = log.with_file_name("artifacts").join("checks");
     fs::create_dir_all(&checks).unwrap();
