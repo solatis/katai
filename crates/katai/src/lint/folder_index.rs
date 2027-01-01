@@ -12,7 +12,8 @@ use crate::lint::{LintDiagnostic, LintRule};
 const INDEX_COLUMNS: [&str; 3] = ["File", "What", "When to open"];
 
 /// Returns the first table with the columns of an index in the instruction file `text`, or
-/// `None` where it has none. Such a file is no index.
+/// `None` where it has none. Such a file is no index. So a repository that documents its
+/// folders in another way gets no diagnostic and needs no setting.
 pub fn find_index_table(text: &str) -> Option<Table> {
     parse_markdown_blocks(text)
         .into_iter()
