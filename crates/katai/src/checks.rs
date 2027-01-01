@@ -8,6 +8,7 @@ use std::iter;
 use std::path::{Path, PathBuf};
 
 use askama::Template;
+use jiff::Timestamp;
 
 use crate::check_answers::{
     CheckAnswerFile, FindingStatus, NO_FINDINGS_LINE, NOTES_HEADING, parse_answer_file,
@@ -16,11 +17,13 @@ use crate::event::{CheckFindingCounts, CommitId};
 use crate::files::{
     FileError, collect_file_paths, make_folder, parent_folder, read_file, write_atomic,
 };
+use crate::plan_header::PlanHeaderField;
 use crate::programs::escape_control_characters;
 use crate::settings::SubagentRole;
 use crate::slug::Slug;
 use crate::steps::format::{WORK_UNIT_OPTION, join_parts};
 use crate::steps::render_text;
+use crate::word_enum::WordEnum as _;
 
 /// The kind of thing that a check reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,14 +89,6 @@ pub struct CheckDefinition {
     /// the form of a `Slug`.
     pub name: &'static str,
     pub target: CheckTarget,
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the report of the checks that have to run reads it"
-        )
-    )]
-    #[cfg_attr(test, allow(dead_code))]
     pub trigger: CheckTrigger,
     /// The name by which a coding agent knows the subagent.
     pub subagent: &'static str,
@@ -101,6 +96,15 @@ pub struct CheckDefinition {
     pub role: SubagentRole,
     /// Returns the task without its header and without the part on the answer.
     pub task: fn(&CheckTaskContext) -> String,
+}
+
+impl CheckDefinition {
+    /// Says whether the reader holds the change against the plan. A copy of the plan is
+    /// then saved with the task, by which a later call sees that the plan changed.
+    pub fn compares_change_with_plan(&self) -> bool {
+        self.target == CheckTarget::Change
+            && matches!(self.trigger, CheckTrigger::AfterFindingsClosed { .. })
+    }
 }
 
 /// The checks that katai has. Temporary: the list is empty until the first
@@ -113,9 +117,10 @@ const UNIT_KEY: &str = "Unit: ";
 const WORK_ITEM_KEY: &str = "Work item: ";
 const CHECK_KEY: &str = "Check: ";
 const COMMIT_KEY: &str = "Commit: ";
+const PREPARED_AT_KEY: &str = "Prepared at: ";
 
-/// The lines at the top of a task file, by which `katai check submit-answer`
-/// knows what the answer belongs to.
+/// The lines at the top of a task file. `katai check submit-answer` knows by them what
+/// the answer belongs to, and a later `katai check prepare` what the reader was given.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CheckTaskHeader {
     pub work_unit_number: u32,
@@ -124,17 +129,22 @@ pub struct CheckTaskHeader {
     /// What the reader reads: the head of the branch, or for a plan the commit of
     /// the unit's base branch.
     pub commit: CommitId,
+    /// When katai wrote the task. It gives the age of a task without an answer, and the
+    /// order of two tasks. The time of the file does not count, because a copy of the
+    /// folder changes it.
+    pub prepared_at: Timestamp,
 }
 
 impl CheckTaskHeader {
     /// Returns the header as the task file holds it.
     fn to_text(&self) -> String {
         format!(
-            "{UNIT_KEY}{}\n{WORK_ITEM_KEY}{}\n{CHECK_KEY}{}\n{COMMIT_KEY}{}",
+            "{UNIT_KEY}{}\n{WORK_ITEM_KEY}{}\n{CHECK_KEY}{}\n{COMMIT_KEY}{}\n{PREPARED_AT_KEY}{}",
             self.work_unit_number,
             self.work_item,
             self.check,
-            self.commit.as_str()
+            self.commit.as_str(),
+            self.prepared_at
         )
     }
 }
@@ -149,11 +159,16 @@ pub fn parse_check_task_header(text: &str) -> Option<CheckTaskHeader> {
         work_item: next_value(WORK_ITEM_KEY)?.try_into().ok()?,
         check: next_value(CHECK_KEY)?.try_into().ok()?,
         commit: next_value(COMMIT_KEY)?.try_into().ok()?,
+        prepared_at: next_value(PREPARED_AT_KEY)?.parse().ok()?,
     })
 }
 
 /// The end of the name of every task file.
 const TASK_SUFFIX: &str = "-task.md";
+/// The end of the name of the copy of a plan that a check of the plan reads.
+const PLAN_INPUT_SUFFIX: &str = "-input.md";
+/// The end of the name of the copy of a plan that a check of a change saves.
+const SAVED_PLAN_SUFFIX: &str = "-input-plan.md";
 
 /// The files of one task of a check, which have one stem:
 /// `page-cursor-code-audit-task.md`, `page-cursor-code-audit-input.diff` and
@@ -165,6 +180,9 @@ pub struct CheckTaskPaths {
     pub task: PathBuf,
     /// The copy of the plan or of the diff that the reader reads.
     pub input: PathBuf,
+    /// The copy of the plan, as `page-cursor-reconcile-input-plan.md`. It is written only
+    /// for a check that `compares_change_with_plan`.
+    pub plan: PathBuf,
     /// Where the answer goes. The file is not there before the first answer, and a
     /// second answer to the task is added below the first one.
     pub answer: PathBuf,
@@ -180,28 +198,30 @@ pub fn next_check_task_paths(
 ) -> Result<CheckTaskPaths, FileError> {
     let mut names = Vec::new();
     collect_file_paths(checks, "", &mut names)?;
-    let input_extension = match d.target {
-        CheckTarget::Plan => "md",
-        CheckTarget::Change => "diff",
+    let input_suffix = match d.target {
+        CheckTarget::Plan => PLAN_INPUT_SUFFIX,
+        CheckTarget::Change => "-input.diff",
     };
     let first_stem = format!("{work_item}-{}", d.name);
     let later_stems = (2_u32..).map(|n| format!("{first_stem}-{n}"));
-    let [task, input, answer] = iter::once(first_stem.clone())
+    let [task, input, plan, answer] = iter::once(first_stem.clone())
         .chain(later_stems)
         .map(|stem| {
             [
                 format!("{stem}{TASK_SUFFIX}"),
-                format!("{stem}-input.{input_extension}"),
+                format!("{stem}{input_suffix}"),
+                format!("{stem}{SAVED_PLAN_SUFFIX}"),
                 format!("{stem}.md"),
             ]
         })
-        // Any of the three files makes a stem taken, because a call that broke
+        // Any of the four files makes a stem taken, because a call that broke
         // off can leave the input alone.
         .find(|files| !files.iter().any(|f| names.contains(f)))
         .expect("a folder holds fewer files than there are numbers");
     Ok(CheckTaskPaths {
         task: checks.join(task),
         input: checks.join(input),
+        plan: checks.join(plan),
         answer: checks.join(answer),
     })
 }
@@ -259,24 +279,39 @@ pub fn compose_check_task(
     ])
 }
 
-/// Writes the text `input` and then the text `task` to the paths of `f`, and
-/// makes their folder where it is missing.
-pub fn write_check_task(f: &CheckTaskPaths, input: &str, task: &str) -> Result<(), FileError> {
+/// Writes the text `input`, the plan `plan` where the check saves it, and the text
+/// `task` to the paths of `f`, and makes their folder where it is missing.
+pub fn write_check_task(
+    f: &CheckTaskPaths,
+    input: &str,
+    plan: Option<&str>,
+    task: &str,
+) -> Result<(), FileError> {
     make_folder(parent_folder(&f.task))?;
-    // The input comes first. A task without its input would send a reader to a
-    // file that is not there, and an input without a task is never read.
+    // The task comes last. A task without its input would send a reader to a file
+    // that is not there, and an input without a task is never read.
     write_atomic(&f.input, input.as_bytes())?;
+    if let Some(plan) = plan {
+        write_atomic(&f.plan, plan.as_bytes())?;
+    }
     write_atomic(&f.task, task.as_bytes())
+}
+
+/// Returns the file of the task file `task` whose name ends in `suffix` in the place of
+/// `-task.md`, or `None` where the name of `task` is not that of a task.
+fn sibling_path_of_task(task: &Path, suffix: &str) -> Option<PathBuf> {
+    let stem = task.file_name()?.to_str()?.strip_suffix(TASK_SUFFIX)?;
+    Some(task.with_file_name(format!("{stem}{suffix}")))
 }
 
 /// Returns the answer file of the task file `task`, or `None` where its name is
 /// not that of a task.
 fn answer_path_of_task(task: &Path) -> Option<PathBuf> {
-    let stem = task.file_name()?.to_str()?.strip_suffix(TASK_SUFFIX)?;
-    Some(task.with_file_name(format!("{stem}.md")))
+    sibling_path_of_task(task, ".md")
 }
 
 /// A task of a check, read back from `checks/`.
+#[derive(Clone)]
 pub struct CheckTask {
     pub header: CheckTaskHeader,
     pub path: PathBuf,
@@ -289,6 +324,36 @@ impl CheckTask {
     pub fn answer_path(&self) -> PathBuf {
         answer_path_of_task(&self.path).expect("the path of a task has a task's name")
     }
+
+    /// Returns the path of the copy of the plan that was saved with this task of the
+    /// check `d`, or `None` where the check saves none.
+    pub fn saved_plan_path(&self, d: &CheckDefinition) -> Option<PathBuf> {
+        // The input of a follow-up read is what changed in the plan, and no whole plan.
+        let reads_whole_plan =
+            d.target == CheckTarget::Plan && !matches!(d.trigger, CheckTrigger::WhenChangesUnread);
+        if reads_whole_plan {
+            sibling_path_of_task(&self.path, PLAN_INPUT_SUFFIX)
+        } else if d.compares_change_with_plan() {
+            sibling_path_of_task(&self.path, SAVED_PLAN_SUFFIX)
+        } else {
+            None
+        }
+    }
+}
+
+/// Returns the text of a plan without the line `Base:` of its header, for a comparison
+/// of two plans.
+pub fn strip_base_line(text: &str) -> String {
+    let mut is_in_header = true;
+    text.split_inclusive('\n')
+        .filter(|line| {
+            is_in_header &= !line.starts_with('#');
+            // The line says where the pull request is merged and not what is built, so a
+            // plan with another one is no changed plan (ADR-18).
+            let key = line.split_once(':').map(|(key, _)| key);
+            !(is_in_header && key == Some(PlanHeaderField::Base.word()))
+        })
+        .collect()
 }
 
 /// Reads the task file `path` with its answer, or returns `None` where it is no

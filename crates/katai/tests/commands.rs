@@ -788,7 +788,10 @@ fn hand_in_answer(home: &Path, main: &Path, log: &Path, work_item: &str) -> Stri
     fs::create_dir_all(&checks).unwrap();
     let task = checks.join(format!("{work_item}-code-audit-task.md"));
     let commit = "9e01d4a7".repeat(5);
-    let header = format!("Unit: 1\nWork item: {work_item}\nCheck: code-audit\nCommit: {commit}\n");
+    let header = format!(
+        "Unit: 1\nWork item: {work_item}\nCheck: code-audit\nCommit: {commit}\n\
+         Prepared at: 2026-12-08T10:41:07Z\n"
+    );
     fs::write(&task, header).unwrap();
 
     let mut child = katai_command(home, &["check", "submit-answer", "--work-unit", "1"])

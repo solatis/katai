@@ -238,9 +238,9 @@ impl Error for PlanReadError {
     }
 }
 
-/// Reads the header of the plan at `file`. Fails with each case of
-/// `PlanReadError`.
-pub fn read_plan_header(file: &Path) -> Result<PlanHeader, PlanReadError> {
+/// Reads the text of the plan at `file`, whose header can be wrong. Fails with each
+/// case of `PlanReadError`. The one error of an `InvalidHeader` is then `NotUtf8`.
+pub fn read_plan_text(file: &Path) -> Result<String, PlanReadError> {
     let bytes = files::read_file(file)
         .map_err(PlanReadError::Unreadable)?
         .ok_or_else(|| PlanReadError::MissingFile {
@@ -249,10 +249,18 @@ pub fn read_plan_header(file: &Path) -> Result<PlanHeader, PlanReadError> {
     // `decode_utf8` reads `None` as an empty file. A missing plan is an error,
     // so it does not get here.
     decode_utf8(Some(&bytes))
-        .map_err(|e| vec![e])
-        .and_then(parse_plan_header)
-        .map_err(|errors| PlanReadError::InvalidHeader {
+        .map(str::to_owned)
+        .map_err(|e| PlanReadError::InvalidHeader {
             file: file.to_path_buf(),
-            errors,
+            errors: vec![e],
         })
+}
+
+/// Reads the header of the plan at `file`. Fails with each case of
+/// `PlanReadError`.
+pub fn read_plan_header(file: &Path) -> Result<PlanHeader, PlanReadError> {
+    parse_plan_header(&read_plan_text(file)?).map_err(|errors| PlanReadError::InvalidHeader {
+        file: file.to_path_buf(),
+        errors,
+    })
 }

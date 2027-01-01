@@ -14,6 +14,15 @@ mod artifacts;
 mod check_answers;
 mod check_command;
 mod checks;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "`katai check prepare` prints the checks that have to run"
+    )
+)]
+#[cfg_attr(test, allow(dead_code))]
+mod checks_report;
 mod client;
 mod code_host;
 mod command_context;
@@ -704,7 +713,7 @@ fn prepare_named_checks(o: RawPathOverrides, c: &PrepareChecksCall) -> Result<()
         folder: &env::current_dir()?,
         caller,
     };
-    let output = prepare_checks(&input, CHECKS, c)?;
+    let output = prepare_checks(&input, CHECKS, c, Timestamp::now())?;
     print!("{}", output.text);
     print_warnings(&output.warnings);
     Ok(())

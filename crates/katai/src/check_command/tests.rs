@@ -328,7 +328,7 @@ impl Scene {
             work_item: Slug::parse(work_item).unwrap(),
             checks: checks.iter().map(|&name| name.to_owned()).collect(),
         };
-        prepare_checks(&i, CHECKS_OF_TESTS, &c)
+        prepare_checks(&i, CHECKS_OF_TESTS, &c, a_time())
     }
 
     /// Runs `katai check prepare` for `a` as the session that holds the unit, and
