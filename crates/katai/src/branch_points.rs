@@ -1,6 +1,6 @@
 //! Where the branch of a work item left the branches below it, what of the other work
 //! items it has, and which work items were merged into the base branch of the unit. git
-//! answers these questions, and the plans say which branch goes onto which: the line
+//! answers these questions, and the plans say which branch goes onto which. The line
 //! `Base:` in the header of a plan names the branch that the work item is merged into.
 //!
 //! The answers say what a reader has below the change that it reads. A reader is a subagent
@@ -266,21 +266,15 @@ pub fn find_branch_point(
     // 1. We list the unit's base and the branch of each other work item that does not lie
     //    above this one by the lines `Base:`. These lines can have changed while the
     //    branches still lie as they did, so the ones that they put below are not enough.
-    //    We pass over a branch that does not exist, because a work item that nobody has
-    //    started has a plan and no branch. We also pass over one that holds the whole head
-    //    and more. It lies above this work item in git, and its answer would be the head
-    //    itself.
     // 2. We ask for the fork point, which git finds by the reflog. Where the reflog does
     //    not reach so far we take the merge base, which can be older, and the result is a
-    //    guess. Of two kinds of branches only the commits that they have now count. One is
-    //    a branch that the lines do not put below and that was not merged. The other is a
-    //    branch whose reflog has the head itself: it once lay above this work item and was
-    //    moved since, and with the head as the answer the diff would be empty.
+    //    guess. Of a branch that the lines do not put below and that was not merged, only
+    //    the commits that it has now count. One gap is left. Where the order changed, and
+    //    a work item that lay below is above now and was not rebased yet, its new commits
+    //    are all that its diff shows, without a word that it is a guess (ADR-18).
     // 3. We take the answer with the fewest commits up to the head. Any other one is
     //    older, and would count commits of a work item below, or of the unit's base, as
-    //    those of this one. Of two equal answers the first one counts, so a work item that
-    //    was cut from the unit's base does not seem to lie on another one that was cut
-    //    there too.
+    //    those of this one.
 
     // 1. list the branches
     let unit_base = BranchTip {
@@ -292,11 +286,14 @@ pub fn find_branch_point(
     // by fast-forward. The point is the head then, and the change is empty.
     let mut branches = vec![(unit_base, BranchHistory::WithReflog)];
     for (name, history) in list_branches_to_ask(s, work_item) {
+        // A work item that nobody has started has a plan and no branch.
         let Some(b) = find_branch_tip(git, folder, &name)? else {
             continue;
         };
-        // A branch with the same commit as the head does not lie above it. This work item has
-        // no commit of its own then, and the head is the right answer.
+        // A branch that holds the whole head and more lies above this work item in git, and
+        // its answer would be the head itself. One with the same commit as the head does not
+        // lie above it. This work item has no commit of its own then, and the head is the
+        // right answer.
         if b.commit == *head || !is_ancestor(git, folder, head, &b.commit)? {
             branches.push((b, history));
         }
@@ -306,6 +303,9 @@ pub fn find_branch_point(
     let mut points = Vec::new();
     for (b, history) in branches {
         let mut point = find_point_on_branch(git, folder, &b, history, head)?;
+        // A branch whose reflog has the head itself once lay above this work item and was
+        // moved since. With the head as the answer the diff would be empty, so only the
+        // commits that the branch has now count.
         if point.as_ref().is_some_and(|p| p.commit == *head) {
             point = find_point_on_branch(git, folder, &b, BranchHistory::AsItIs, head)?;
         }
@@ -319,6 +319,8 @@ pub fn find_branch_point(
     // A point that is a guess can be too old, and the right one for that branch could be
     // nearer than the nearest one here. So a guess for any branch makes the result one.
     let is_guess = points.iter().any(|(_, point, _)| point.is_guess);
+    // Of two equal answers the first one counts, so a work item that was cut from the unit's
+    // base does not seem to lie on another one that was cut there too.
     let nearest = points.into_iter().min_by_key(|(distance, ..)| *distance);
     Ok(nearest.map(|(_, point, name)| {
         let commit = point.commit;
@@ -394,7 +396,7 @@ pub enum WorkItemInclusion {
     /// It was merged into the unit's base branch before. After a squash the branch need not
     /// hold its commits.
     MergedIntoUnitBase,
-    /// The branch held none of its commits: the two were built side by side, or it was
+    /// The branch held none of its commits. The two were built side by side, or it was
     /// merged without katai knowing it.
     NotInBranch,
 }
@@ -539,7 +541,7 @@ fn find_commit_range(
             to: to.clone(),
         }));
     }
-    // The branch that was asked about does not show its commits, so its own branch does: they
+    // The branch that was asked about does not show its commits, so its own branch does. They
     // are those that the unit's base has not. After a merge by squash these are all of them.
     // Where its branch still lies on commits of another work item that the base has not, the
     // range holds those too.
@@ -646,9 +648,10 @@ pub fn has_changed_below(
 ) -> bool {
     // We compare which work items lie below and in which order, and then the lines of each
     // one. Other work on the unit's base changes none of these, so after a rebase onto it
-    // the answer is no. There is one exception. Where a work item below was rebased onto
-    // such work and then merged by a fast-forward or a merge commit, git says no more where
-    // its commits start, and the other work counts as its own (ADR-18).
+    // the answer is no. There are two exceptions (ADR-18). Where a work item below was
+    // rebased onto such work and then merged by a fast-forward or a merge commit, git says no
+    // more where its commits start, and the other work counts as its own. And where a commit
+    // took out one of several equal lines, git can name another of them after a rebase.
     //
     // 1. We look for a change of the order: a work item that was below lies above now, one
     //    that `old` does not name is below now, or two that are not merged changed places.
