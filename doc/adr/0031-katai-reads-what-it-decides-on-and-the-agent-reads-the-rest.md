@@ -43,9 +43,9 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
 - **katai reads of a code host only what the program decides on**: whether a
   pull request is open, closed or merged, how the checks of its last commit
   stand, and which branch it targets. Of a merged one it also reads when it was
-  merged and the commit of the merge. The list of the work items tells by them
-  whether the code has reached the unit's base branch, and whether the clone has
-  that merge yet. A session that hands the state in gives neither. To find the
+  merged and the commit of the merge. `katai work-item list` needs these two to
+  say whether the code has reached the unit's base branch, and whether the clone
+  has that merge yet. A session that hands the state in gives neither. To find the
   right pull request katai also reads when each was opened and whether it comes
   from a fork, and no step gets these two.
 - **katai reads them through `gh`** where that is installed and has a login for
@@ -120,9 +120,9 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
 - Before the command reads, it asks the server for the work items of the unit and
   for the time at which the unit started, and reads the branches from the plans on
   the disk. That question changes nothing.
-- **`katai work-item list` and `katai work-item start` print no request.** They give the
-  reason in the entry of the work item and go on, because they say the rest without the
-  host.
+- **`katai work-item list` and `katai work-item start` print no request.** They go on,
+  because they say the rest without the host. The list gives the reason in the entry of the
+  work item, and the task of a start repeats that entry once the branch has a commit.
 - **Where the session cannot read the pull request either**, as in a sandbox
   without a network, the request tells it to ask the owner. The run waits for
   that answer, because a guess could let a merge go on.
