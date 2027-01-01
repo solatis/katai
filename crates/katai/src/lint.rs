@@ -11,6 +11,7 @@ use crate::files::{
     FileError, canonicalize_parent, is_plan_path, parent_folder, read_file, resolve_folder,
 };
 use crate::git_queries::list_working_tree_files;
+use crate::lint::comments::check_comments;
 use crate::lint::document::{
     ExistingLinkTargets, LinkTarget, check_document, collect_anchor_ids, collect_link_targets,
     is_markdown,
@@ -18,19 +19,17 @@ use crate::lint::document::{
 use crate::lint::folder_index::{check_folder_index, find_index_table};
 use crate::lint::markdown::Table;
 use crate::lint::plan::check_plan;
+use crate::lint::source_scanner::{CommentSyntax, find_comment_syntax};
 use crate::programs::{Git, GitQueryError, escape_control_characters};
 use crate::repository_location::{
     NotARepository, RepositoryLocationError, read_repository_location,
 };
 
+mod comments;
 mod document;
 mod folder_index;
 mod markdown;
 mod plan;
-#[expect(
-    dead_code,
-    reason = "the check of the numbers in comments reads the lines of a source file"
-)]
 mod source_scanner;
 #[cfg(test)]
 mod tests;
@@ -52,6 +51,13 @@ pub enum LintRule {
     DanglingIndexRow,
     /// A file, or a subfolder with an index of its own, has no row.
     MissingIndexRow,
+    /// The numbered list of the steps of a body has a gap.
+    InvalidCommentStepList,
+    /// The number of a step at a line has no words, names two steps, comes twice or out of
+    /// order, or belongs to no list.
+    InvalidCommentStepReference,
+    /// No comment in the body has the number of a step.
+    UnreferencedCommentStep,
 }
 
 impl LintRule {
@@ -71,6 +77,12 @@ impl LintRule {
             Self::DanglingIndexRow | Self::MissingIndexRow => Some((
                 "knowledge.md",
                 "An index leads to files, and a README holds the rules",
+            )),
+            Self::InvalidCommentStepList
+            | Self::InvalidCommentStepReference
+            | Self::UnreferencedCommentStep => Some((
+                "comments.md",
+                "The top of a body says what no single line shows",
             )),
         }
     }
@@ -142,6 +154,8 @@ impl Error for LintError {
 enum FileKind {
     Plan,
     Document,
+    /// Source code, with how its language writes comments.
+    Source(&'static CommentSyntax),
     /// A file that the linter has no rule for.
     Other,
 }
@@ -153,7 +167,7 @@ fn classify_file(path: &Path) -> FileKind {
     } else if is_markdown(path) {
         FileKind::Document
     } else {
-        FileKind::Other
+        find_comment_syntax(path).map_or(FileKind::Other, FileKind::Source)
     }
 }
 
@@ -302,6 +316,7 @@ fn check_file(
             let existing = read_existing_link_targets(&targets, repository)?;
             Ok(check_document(file, &targets, &existing))
         }
+        FileKind::Source(s) => Ok(check_comments(file, s, &text)),
         FileKind::Other => Ok(Vec::new()),
     }
 }

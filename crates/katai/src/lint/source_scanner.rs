@@ -56,6 +56,10 @@ enum OutdentedLine {
     Preprocessor,
 }
 
+fn is_word(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
 /// How a group of languages writes comments and strings, and which lines around a comment
 /// say what it belongs to.
 pub struct CommentSyntax {
@@ -69,11 +73,34 @@ pub struct CommentSyntax {
     block_comment: Option<(&'static str, &'static str)>,
     /// What the line below a comment starts with where the comment documents that line, such
     /// as `def` and `@` in Python.
-    pub declaration_prefixes: &'static [&'static str],
+    declaration_prefixes: &'static [&'static str],
     outdented_lines: &'static [OutdentedLine],
     /// Whether code runs at the first column, as in a shell script. Elsewhere a comment there
     /// documents the file or an item.
     pub has_top_level_statements: bool,
+}
+
+impl CommentSyntax {
+    /// Returns the text of `comment` behind its marker, or `None` where it starts with none. A
+    /// marker of one character can be repeated, as `;;` in Lisp.
+    pub fn strip_marker<'a>(&self, comment: &'a str) -> Option<&'a str> {
+        let text = comment.strip_prefix(self.line_comment)?;
+        Some(if self.line_comment.len() == 1 {
+            text.trim_start_matches(self.line_comment)
+        } else {
+            text
+        })
+    }
+
+    /// Says whether the line of code `line` starts as a declaration does, so that a comment
+    /// above it documents it.
+    pub fn starts_declaration(&self, line: &str) -> bool {
+        self.declaration_prefixes.iter().any(|prefix| {
+            line.strip_prefix(prefix)
+                // `default` does not start with the word `def`.
+                .is_some_and(|rest| !(prefix.ends_with(is_word) && rest.starts_with(is_word)))
+        })
+    }
 }
 
 /// What a line holds.
@@ -428,10 +455,6 @@ enum Open {
     Heredoc {
         tag: String,
     },
-}
-
-fn is_word(c: char) -> bool {
-    c.is_alphanumeric() || c == '_'
 }
 
 /// Returns what opens at the start of `rest` where it has the form `s`, with the length of

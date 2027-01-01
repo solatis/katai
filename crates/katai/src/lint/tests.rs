@@ -1,5 +1,8 @@
 //! The tests of the linter, on real files in scratch repositories.
 
+use proptest::prelude::*;
+use proptest::sample::Index;
+
 use super::*;
 use crate::lint::plan::PLAN_TABLES;
 use crate::repository_location::tests::make_repository;
@@ -206,11 +209,69 @@ const INDEX_FAULTS: &[Fault] = &[
     },
 ];
 
-/// Returns the line and the rule of each diagnostic of `report`, and checks that each is on
-/// `file`.
-fn lines_and_rules(report: &LintReport, file: &Path) -> Vec<(usize, LintRule)> {
-    report
-        .diagnostics
+const GOOD_SOURCE: &str = "\
+fn read_feed() {
+    // 1. We open the feed.
+    // 2. We read it under the lock, because another reader can change it.
+
+    // 1. open the feed
+    open();
+    // 403 says that the feed is closed.
+    close();
+
+    // 2. read under the lock
+    read();
+}
+";
+
+/// The other faults are those of `a_damaged_list_of_steps_is_found`.
+const SOURCE_FAULTS: &[Fault] = &[Fault {
+    name: "a number that the list does not have",
+    good: "// 2. read under",
+    bad: "// 3. read under",
+    expected: &[
+        (3, LintRule::UnreferencedCommentStep),
+        (10, LintRule::InvalidCommentStepReference),
+    ],
+}];
+
+/// Sources that break no rule, each with a quirk of its language that looks like a comment or
+/// like the start of a string. Where the scanner misreads it, a number is lost or is one too
+/// many.
+const QUIRKY_SOURCES: &[(&str, &str)] = &[
+    (
+        "src/string.go",
+        "func a() {\n\t// 1. We open.\n\t// 2. We read.\n\n\t// 1. open\n\ta(\"\\\"// 7. b\")\n\tb(`\n\t// 8. c\n\t`)\n\t// 2. read\n\tc()\n}\n",
+    ),
+    (
+        "src/raw_string.rs",
+        "fn a() {\n    // 1. We open.\n    // 2. We read.\n\n    // 1. open\n    a(r#\"\"\n    // 7. b\n    \"#);\n    // 2. read\n    c();\n}\n",
+    ),
+    (
+        "src/lifetime.rs",
+        "fn a() {\n    // 1. We open.\n    // 2. We read.\n\n    // 1. open\n    a::<'static>('\"', '\\'');\n    // 2. read\n    c();\n}\n",
+    ),
+    (
+        "src/heredoc.sh",
+        "# 1. We open.\n# 2. We read.\n\n# 1. open\ncat <<'EOF'\n# 7. it's\nEOF\necho $# a#b\n# 2. read\nc\n",
+    ),
+    (
+        "src/function.py",
+        "def a():\n    # 1. We open.\n    # 2. We read.\n\n    # 1. open\n    a()\n\n    # 1. The list of a function.\n    # 2. It is above it.\n    def b():\n        pass\n\n    # 2. read\n    c()\n",
+    ),
+    (
+        "src/preprocessor.c",
+        "void a(void) {\n    // 1. We open.\n    // 2. We read.\n\n    // 1. open\n    a();\n#ifdef B\n    b();\n#endif\n    // 2. read\n    c();\n}\n",
+    ),
+    (
+        "src/members.hpp",
+        "class A\n{\npublic:\n    // 1. The list of a member.\n    // 2. It is above it.\n    void a();\n};\n",
+    ),
+];
+
+/// Returns the line and the rule of each of `diagnostics`, and checks that each is on `file`.
+fn lines_and_rules(diagnostics: &[LintDiagnostic], file: &Path) -> Vec<(usize, LintRule)> {
+    diagnostics
         .iter()
         .map(|d| {
             assert!(d.file.ends_with(file), "{d:?}");
@@ -235,7 +296,7 @@ fn each_fault_is_reported_at_its_line() {
     for file in LINKED_FILES.iter().chain([&IGNORED_FILE]) {
         write_file(&repository, file, "");
     }
-    for (file, text) in INDEXED_FILES {
+    for (file, text) in INDEXED_FILES.iter().chain(QUIRKY_SOURCES) {
         write_file(&repository, file, text);
     }
     write_file(&repository, ".gitignore", "ignored.md\n");
@@ -244,12 +305,13 @@ fn each_fault_is_reported_at_its_line() {
         ("artifacts/feed-plan.md", GOOD_PLAN, PLAN_FAULTS),
         ("doc/guide.md", GOOD_DOCUMENT, DOCUMENT_FAULTS),
         ("feed/HINTS.md", GOOD_INDEX, INDEX_FAULTS),
+        ("src/feed.rs", GOOD_SOURCE, SOURCE_FAULTS),
     ];
     for (file, good_text, faults) in inputs {
         let lint_text = |text: &str| {
             write_file(&repository, file, text);
             let report = lint(&git, &repository, &[PathBuf::from(".")]).unwrap();
-            lines_and_rules(&report, Path::new(file))
+            lines_and_rules(&report.diagnostics, Path::new(file))
         };
         assert_eq!(lint_text(good_text), [], "{file}");
         for fault in faults {
@@ -259,6 +321,201 @@ fn each_fault_is_reported_at_its_line() {
         }
         // The next kind is checked beside a good file of this one.
         write_file(&repository, file, good_text);
+    }
+}
+
+/// An ending of each group of languages, with the marker of its line comment.
+const LANGUAGES: &[(&str, &str)] = &[
+    ("rs", "//"),
+    ("go", "//"),
+    ("cpp", "//"),
+    ("java", "//"),
+    ("cs", "//"),
+    ("ts", "//"),
+    ("py", "#"),
+    ("sh", "#"),
+    ("toml", "#"),
+    ("hs", "--"),
+    ("sql", "--"),
+    ("lua", "--"),
+    ("clj", ";;"),
+    ("erl", "%"),
+];
+
+/// A damage to a body whose list and references are right. An index picks the step.
+#[derive(Clone, Debug)]
+enum Damage {
+    None,
+    ItemTaken(Index),
+    WordsLost(Index),
+    TwoInOne(Index),
+    Dropped(Index),
+    AllDropped,
+    Doubled(Index),
+    Swapped(Index),
+    /// The reference gets the number of the step beside it.
+    Renumbered(Index),
+}
+
+fn drawn_damage() -> impl Strategy<Value = Damage> {
+    prop_oneof![
+        Just(Damage::None),
+        any::<Index>().prop_map(Damage::ItemTaken),
+        any::<Index>().prop_map(Damage::WordsLost),
+        any::<Index>().prop_map(Damage::TwoInOne),
+        any::<Index>().prop_map(Damage::Dropped),
+        Just(Damage::AllDropped),
+        any::<Index>().prop_map(Damage::Doubled),
+        any::<Index>().prop_map(Damage::Swapped),
+        any::<Index>().prop_map(Damage::Renumbered),
+    ]
+}
+
+/// A line of the code of a step, before its indent.
+#[derive(Clone, Copy, Debug)]
+enum CodeLine {
+    Plain,
+    /// Its string holds the marker of a comment with a number.
+    WithString,
+    /// It is in a nested body.
+    Nested,
+}
+
+fn drawn_code() -> impl Strategy<Value = Vec<CodeLine>> {
+    let line = proptest::sample::select(&[CodeLine::Plain, CodeLine::WithString, CodeLine::Nested]);
+    // A nested line needs a line above it that opens its body.
+    proptest::collection::vec(line, 0..=3).prop_map(|mut lines| {
+        lines.insert(0, CodeLine::Plain);
+        lines
+    })
+}
+
+/// A place in a drawn body at which a diagnostic is expected.
+#[derive(Clone, Copy)]
+enum Place {
+    /// An item of the list, from 0 in the list as it is written.
+    Item(usize),
+    /// A reference, from 0 among those that are written.
+    Reference(usize),
+}
+
+/// Applies `damage` to the numbers of a list and to the start of each of its references, and
+/// returns the diagnostics that it has to give.
+fn damage_steps(
+    damage: &Damage,
+    items: &mut Vec<usize>,
+    references: &mut Vec<String>,
+) -> Vec<(Place, LintRule)> {
+    use LintRule::{InvalidCommentStepList, InvalidCommentStepReference, UnreferencedCommentStep};
+    let steps = items.len();
+    match damage {
+        Damage::None => vec![],
+        // Without its first or last item a list has no gap.
+        Damage::ItemTaken(i) => {
+            let at = 1 + i.index(steps - 2);
+            items.remove(at);
+            vec![(Place::Item(at), InvalidCommentStepList)]
+        }
+        Damage::WordsLost(i) => {
+            let at = i.index(steps);
+            references[at] = format!("{}.", at + 1);
+            vec![(Place::Reference(at), InvalidCommentStepReference)]
+        }
+        Damage::TwoInOne(i) => {
+            let at = i.index(steps - 1);
+            references[at] = format!("{}. and {}. start", at + 1, at + 2);
+            references.remove(at + 1);
+            vec![(Place::Reference(at), InvalidCommentStepReference)]
+        }
+        Damage::Dropped(i) => {
+            let at = i.index(steps);
+            references.remove(at);
+            vec![(Place::Item(at), UnreferencedCommentStep)]
+        }
+        Damage::AllDropped => {
+            references.clear();
+            vec![(Place::Item(0), UnreferencedCommentStep)]
+        }
+        Damage::Doubled(i) => {
+            let at = i.index(steps);
+            references.insert(at, references[at].clone());
+            vec![(Place::Reference(at + 1), InvalidCommentStepReference)]
+        }
+        Damage::Swapped(i) => {
+            let at = i.index(steps - 1);
+            references.swap(at, at + 1);
+            vec![(Place::Reference(at + 1), InvalidCommentStepReference)]
+        }
+        Damage::Renumbered(i) => {
+            let at = i.index(steps);
+            let (beside, second) = if at + 1 < steps {
+                (at + 1, at + 1)
+            } else {
+                (at - 1, at)
+            };
+            references[at] = references[beside].clone();
+            vec![
+                (Place::Item(at), UnreferencedCommentStep),
+                (Place::Reference(second), InvalidCommentStepReference),
+            ]
+        }
+    }
+}
+
+proptest! {
+    /// It runs on texts alone, because each case would need a repository otherwise.
+    #[test]
+    fn a_damaged_list_of_steps_is_found(
+        (ending, marker) in proptest::sample::select(LANGUAGES),
+        steps in 3usize..7,
+        code in proptest::collection::vec(drawn_code(), 8),
+        has_note in any::<bool>(),
+        damage in drawn_damage(),
+    ) {
+        let mut items: Vec<usize> = (1..=steps).collect();
+        let mut references: Vec<String> = items.iter().map(|n| format!("{n}. start")).collect();
+        let damages = damage_steps(&damage, &mut items, &mut references);
+
+        let mut lines = vec!["begin".to_owned()];
+        let mut item_lines = Vec::new();
+        let mut reference_lines = Vec::new();
+        for number in &items {
+            lines.push(format!("    {marker} {number}. We do it,"));
+            item_lines.push(lines.len());
+            lines.push(format!("    {marker}    because it has to be done."));
+        }
+        lines.push(String::new());
+        for (reference, code) in references.iter().zip(&code) {
+            lines.push(format!("    {marker} {reference}"));
+            reference_lines.push(lines.len());
+            lines.extend(code.iter().map(|line| match line {
+                CodeLine::Plain => "    work".to_owned(),
+                CodeLine::WithString => format!("    work \"{marker} 9. no comment\""),
+                CodeLine::Nested => "        work".to_owned(),
+            }));
+        }
+        if has_note {
+            // It stands below code and its first number does not come back, so it is no list.
+            lines.push("    work".to_owned());
+            lines.push(format!("    {marker} 1. One reason."));
+            lines.push(format!("    {marker} 2. Another reason."));
+        }
+        lines.push("    work".to_owned());
+        lines.push("end".to_owned());
+
+        let mut expected: Vec<(usize, LintRule)> = damages
+            .into_iter()
+            .map(|(place, rule)| match place {
+                Place::Item(i) => (item_lines[i], rule),
+                Place::Reference(i) => (reference_lines[i], rule),
+            })
+            .collect();
+        expected.sort_by_key(|(line, _)| *line);
+        let file = PathBuf::from(format!("feed.{ending}"));
+        let syntax = find_comment_syntax(&file).unwrap();
+        let mut diagnostics = check_comments(&file, syntax, &lines.join("\n"));
+        diagnostics.sort_by_key(|d| d.line);
+        prop_assert_eq!(lines_and_rules(&diagnostics, &file), expected, "{}", lines.join("\n"));
     }
 }
 
