@@ -1,0 +1,631 @@
+//! The tests of the commands of `katai check`. Each runs on a scratch repository of
+//! the real `git`, against a real server.
+
+use super::*;
+use crate::adapter::CodingAgent;
+use crate::checks::parse_check_task_header;
+use crate::client::tests::{make_unit_at_step, serve_on};
+use crate::event::{CheckFindingCounts, WorkItem};
+use crate::event_store::messages::join_all_tasks;
+use crate::event_store::tests::started;
+use crate::files::{
+    KataiPaths, MainWorktreePath, PathOverrides, RawPathOverrides, katai_paths,
+    path_overrides_from_options_and_variables, resolve_folder,
+};
+use crate::git_queries::find_commit;
+use crate::git_queries::tests::commit_all;
+use crate::repository_location::tests::{fail_git, make_repository, run_git};
+use crate::server::tests::{BIND_ANY_PORT, Serving, a_home};
+use crate::session::CallingSession;
+use crate::settings::SubagentRole;
+use crate::stage_calls::tests::{a_time, log_lines};
+use crate::steps::render_text;
+use askama::Template;
+use std::fs;
+use std::path::PathBuf;
+use std::thread;
+use std::time::Duration;
+use tempfile::TempDir;
+use tokio::runtime::Runtime;
+
+/// The task of both checks of the tests, without its header and without the part on
+/// the answer.
+#[derive(Template)]
+#[template(path = "test/tasks/check.md")]
+struct CheckTemplate<'a> {
+    work_item: &'a Slug,
+    input: &'a str,
+    worktree: &'a str,
+    commit: &'a str,
+    how_to_open: &'a str,
+    instruction_files: &'a [String],
+    local_note: &'a str,
+}
+
+/// Returns the task for `c`, whose reader opens a file as `how_to_open` says.
+fn format_check_task(c: &CheckTaskContext, how_to_open: &str) -> String {
+    let local_note = c.local_note.map_or_else(
+        || "there is none".to_owned(),
+        |p| format!("`{}`", p.display()),
+    );
+    render_text(&CheckTemplate {
+        work_item: c.work_item,
+        input: &c.input.display().to_string(),
+        worktree: &c.worktree.display().to_string(),
+        commit: c.commit.as_str(),
+        how_to_open,
+        instruction_files: c.instruction_files,
+        local_note: &local_note,
+    })
+}
+
+/// The checks of the tests, one for each target.
+const CHECKS_OF_TESTS: &[CheckDefinition] = &[
+    CheckDefinition {
+        name: "plan-read",
+        target: CheckTarget::Plan,
+        subagent: "a-plan-reader",
+        role: SubagentRole::Judge,
+        task: |c| format_check_task(c, "Open each file with `git show <commit>:<path>`."),
+    },
+    CheckDefinition {
+        name: "code-read",
+        target: CheckTarget::Change,
+        subagent: "a-code-reader",
+        role: SubagentRole::Judge,
+        task: |c| format_check_task(c, "Open each file below that folder."),
+    },
+];
+
+/// A repository with unit 1, which has the work items `a` and `b`, and the server of
+/// a home that is reached through a link.
+///
+/// The commits, the oldest first. Each word is a branch at that commit:
+///
+/// ```text
+/// first (main) - base (origin/main) - k1 - k2 (feed-b)
+///                     \- o1 (origin/feed-other) - o2 (feed-other) - a1 - a2 (feed-a)
+/// ```
+///
+/// The commits `k1`, `a1` and `a2` change the same line of `a/b.rs`, so git stops
+/// where it joins two of them.
+struct Scene {
+    paths: KataiPaths,
+    unit: WorkUnitKey,
+    git: Git,
+    /// The main worktree, whose branch `main` has none of the files.
+    main: PathBuf,
+    /// The worktree of the work item `a`. The branch of `b` is checked out nowhere.
+    worktree: PathBuf,
+    /// The commit of `origin/main`.
+    base: CommitId,
+    serving: Serving,
+    // The temporary folders are kept only for their drop, which removes them.
+    _home: TempDir,
+    _folder: TempDir,
+}
+
+/// The plan of the work item `a`. It names `a/b.rs` only as the end of a longer path,
+/// and `d/new.rs`, which is not there yet.
+const PLAN_OF_A: &str = "Branch: feed-a\nBase: feed-other\nPR title: a title\n\n\
+    # Design\n\n`c/a/b.rs` calls the new `d/new.rs`.\n";
+const PLAN_OF_B: &str = "Branch: feed-b\nBase: main\nPR title: a title\n\n# Design\n";
+
+/// Writes `text` to the file `path` below `folder` and commits it.
+fn commit_file(git: &Git, folder: &Path, path: &str, text: &str) -> CommitId {
+    write_file(folder, path, text);
+    commit_all(git, folder)
+}
+
+/// Writes `text` to the file `path` below `folder`, and makes its folder.
+fn write_file(folder: &Path, path: &str, text: &str) {
+    let path = folder.join(path);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+}
+
+/// Makes the repository of a scene in `folder`, and returns its main worktree, the
+/// worktree of the work item `a` and the commit of `origin/main`.
+fn make_scene_repository(git: &Git, folder: &Path) -> (PathBuf, PathBuf, CommitId) {
+    let (main, worktree) = (folder.join("feed"), folder.join("feed-a"));
+    make_repository(git, &main);
+    run_git(git, &main, &["branch", "-M", "main"]);
+    run_git(git, &main, &["init", "-q", "--bare", "../origin.git"]);
+    run_git(git, &main, &["remote", "add", "origin", "../origin.git"]);
+    // git reads a relative path of a remote from the folder of the worktree, and
+    // both worktrees lie in one folder.
+    let add = ["worktree", "add", "-q", "-b", "base", "../feed-a"];
+    run_git(git, &main, &add);
+
+    for path in [
+        "AGENTS.md",
+        "README.md",
+        "a/AGENTS.md",
+        "a/b.rs",
+        "c/README.md",
+        "c/a/b.rs",
+        "d/AGENTS.md",
+    ] {
+        write_file(&worktree, path, "zero\n");
+    }
+    let base = commit_all(git, &worktree);
+    run_git(git, &worktree, &["push", "-q", "origin", "base:main"]);
+
+    run_git(git, &worktree, &["switch", "-q", "-c", "feed-b"]);
+    commit_file(git, &worktree, "a/b.rs", "three\n");
+    commit_file(git, &worktree, "k.rs", "k\n");
+
+    let switch = ["switch", "-q", "-c", "feed-other", "base"];
+    run_git(git, &worktree, &switch);
+    commit_file(git, &worktree, "other-1.rs", "o\n");
+    run_git(git, &worktree, &["push", "-q", "origin", "feed-other"]);
+    commit_file(git, &worktree, "other-2.rs", "o\n");
+
+    run_git(git, &worktree, &["switch", "-q", "-c", "feed-a"]);
+    commit_file(git, &worktree, "a/b.rs", "one\n");
+    write_file(&worktree, "d/new.rs", "new\n");
+    commit_file(git, &worktree, "a/b.rs", "two\n");
+    (main, worktree, base)
+}
+
+/// Returns the paths of katai for the home `home`, reached through a link in `folder`
+/// where a test may make one.
+fn link_home(home: &Path, folder: &Path) -> KataiPaths {
+    let link = folder.join("home");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(home, &link).unwrap();
+    // Windows lets only some accounts make a link.
+    #[cfg(not(unix))]
+    let link = home.to_path_buf();
+    let overrides: PathOverrides = path_overrides_from_options_and_variables(RawPathOverrides {
+        home: Some(link),
+        owner_settings_file: None,
+    })
+    .unwrap();
+    katai_paths(&overrides, None).unwrap()
+}
+
+fn make_scene() -> Scene {
+    let git = Git::find().unwrap();
+    let folder = TempDir::new().unwrap();
+    let (main, worktree, base) = make_scene_repository(&git, folder.path());
+    write_file(&main, ".katai/config.yaml", "base_branch: main\n");
+
+    let (home, _) = a_home(BIND_ANY_PORT);
+    let paths = link_home(home.path(), folder.path());
+    let main_worktree = MainWorktreePath::from_resolved(resolve_folder(&main).unwrap());
+    let unit = WorkUnitKey {
+        repository_folder_name: repository_folder_name(&main_worktree),
+        number: 1,
+    };
+    // The server reads every log at its start, so the unit is made before that.
+    let rt = Runtime::new().unwrap();
+    let (store, _panic_notices) = started(&rt, paths.data_folder());
+    let work_items = ["a", "b"]
+        .map(|slug| WorkItem {
+            slug: Slug::parse(slug).unwrap(),
+            ticket: None,
+            status: None,
+        })
+        .into();
+    let made = make_unit_at_step(&store, &main_worktree, &unit, "s1", a_time(), work_items);
+    rt.block_on(made);
+    rt.block_on(join_all_tasks(store.close()));
+
+    let (serving, _) = serve_on(&paths);
+    let scene = Scene {
+        paths,
+        unit,
+        git,
+        main,
+        worktree,
+        base,
+        serving,
+        _home: home,
+        _folder: folder,
+    };
+    for (work_item, text) in [("a", PLAN_OF_A), ("b", PLAN_OF_B)] {
+        let plan = plan_path(&scene.unit_folder(), work_item);
+        write_file(
+            plan.parent().unwrap(),
+            plan.file_name().unwrap().to_str().unwrap(),
+            text,
+        );
+    }
+    scene
+}
+
+impl Scene {
+    fn unit_folder(&self) -> PathBuf {
+        work_unit_folder(self.paths.data_folder(), &self.unit)
+    }
+
+    /// Returns the path of the file `name` in the folder of the checks.
+    fn check_file(&self, name: &str) -> PathBuf {
+        checks_folder(&self.unit_folder()).join(name)
+    }
+
+    fn read_check_file(&self, name: &str) -> String {
+        fs::read_to_string(self.check_file(name)).unwrap()
+    }
+
+    /// Runs `katai check prepare` as the session `session` of Claude Code.
+    fn prepare_as(
+        &self,
+        session: &str,
+        work_item: &str,
+        checks: &[&str],
+    ) -> Result<PrepareChecksOutput, CheckCommandError> {
+        let i = CommandInput {
+            paths: &self.paths,
+            folder: &self.worktree,
+            caller: Some(CallingSession {
+                agent: CodingAgent::ClaudeCode,
+                id: session.to_owned(),
+            }),
+        };
+        let c = PrepareChecksCall {
+            work_unit_number: self.unit.number,
+            work_item: Slug::parse(work_item).unwrap(),
+            checks: checks.iter().map(|&name| name.to_owned()).collect(),
+        };
+        prepare_checks(&i, CHECKS_OF_TESTS, &c)
+    }
+
+    /// Runs `katai check prepare` for `a` as the session that holds the unit, and
+    /// returns its text and its warnings.
+    fn prepare(&self, checks: &[&str]) -> (String, Vec<String>) {
+        let output = self.prepare_as("s1", "a", checks).unwrap();
+        (output.text, output.warnings)
+    }
+
+    /// Returns the activities in the log of the unit.
+    fn activities(&self) -> Vec<WorkItemActivity> {
+        log_lines(self.paths.data_folder(), &self.unit)
+            .iter()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+            .filter(|e| e["kind"] == "work_item_activity_recorded")
+            .map(|e| {
+                let recorded: WorkItemActivityRecorded =
+                    serde_json::from_value(e["data"].clone()).unwrap();
+                recorded.activity
+            })
+            .collect()
+    }
+
+    /// Returns the paths of the reader worktrees that git lists.
+    fn reader_worktrees(&self) -> Vec<PathBuf> {
+        list_worktrees(&self.git, &self.main)
+            .unwrap()
+            .into_iter()
+            .map(|w| w.path)
+            .filter(|p| p.file_name().unwrap().to_str().unwrap().contains('@'))
+            .collect()
+    }
+
+    /// Returns the head of the branch `branch`.
+    fn head_of(&self, branch: &str) -> CommitId {
+        find_commit(&self.git, &self.main, branch).unwrap().unwrap()
+    }
+}
+
+/// Returns the list of a task that names the instruction files `paths` and no other.
+fn instruction_file_list(paths: &[&str]) -> String {
+    let lines: Vec<String> = paths.iter().map(|p| format!("- `{p}`")).collect();
+    format!("repository:\n\n{}\n\nRead", lines.join("\n"))
+}
+
+/// An activity of a `prepare` whose readers read at `commit`.
+fn checks_prepared(commit: &CommitId, open: u32, closed: u32) -> WorkItemActivity {
+    WorkItemActivity::ChecksPrepared {
+        commit: commit.clone(),
+        findings: CheckFindingCounts::from_open_and_closed(open, closed),
+    }
+}
+
+#[test]
+fn a_reader_gets_what_it_reads_for_as_long_as_it_reads() {
+    // One work item goes through its readings, and each call depends on what the
+    // ones before it left.
+    let scene = make_scene();
+    let note = local_note_path(
+        scene.paths.data_folder(),
+        &scene.unit.repository_folder_name,
+    );
+    fs::write(&note, "a note\n").unwrap();
+    let first_head = scene.head_of("feed-a");
+
+    // A call that broke off left a reader worktree without a task.
+    let worktrees = worktrees_folder(scene.paths.data_folder(), &scene.unit);
+    let a = Slug::parse("a").unwrap();
+    let first = make_reader_worktree(&scene.git, &scene.main, &worktrees, &a, &first_head).unwrap();
+
+    // The first call names a check of the plan and one of the change.
+    let (text, warnings) = scene.prepare(&["plan-read", "code-read"]);
+    assert_eq!(warnings, Vec::<String>::new());
+    for (subagent, task) in [
+        ("a-plan-reader", "a-plan-read-task.md"),
+        ("a-code-reader", "a-code-read-task.md"),
+    ] {
+        let prompt = format!(
+            "Read your task from `{}` and do it.",
+            scene.check_file(task).display()
+        );
+        assert!(text.contains(subagent), "{subagent} in {text}");
+        assert!(text.contains(&prompt), "{prompt} in {text}");
+    }
+    assert_eq!(
+        scene.activities(),
+        [
+            checks_prepared(&scene.base, 0, 0),
+            checks_prepared(&first_head, 0, 0)
+        ]
+    );
+
+    // The reader of the plan reads at the commit of `origin/main`. Neither the local
+    // `main` nor the main worktree has the instruction files.
+    let task = scene.read_check_file("a-plan-read-task.md");
+    let header = parse_check_task_header(&task).unwrap();
+    assert_eq!(header.commit, scene.base);
+    for named in [
+        scene
+            .check_file("a-plan-read-input.md")
+            .display()
+            .to_string(),
+        note.display().to_string(),
+        // `c/a/b.rs` names no file of `a/`, and `d/new.rs` names the folder `d/`.
+        instruction_file_list(&["AGENTS.md", "c/README.md", "d/AGENTS.md"]),
+    ] {
+        assert!(task.contains(&named), "{named} in {task}");
+    }
+    let plan = plan_path(&scene.unit_folder(), "a");
+    fs::write(&plan, format!("{PLAN_OF_A}One more line.\n")).unwrap();
+    assert_eq!(scene.read_check_file("a-plan-read-input.md"), PLAN_OF_A);
+
+    // The reader of the change gets only the commits of the work item, although the
+    // branch below it has one that `origin` lacks.
+    let task = scene.read_check_file("a-code-read-task.md");
+    assert_eq!(parse_check_task_header(&task).unwrap().commit, first_head);
+    for named in [
+        scene
+            .check_file("a-code-read-input.diff")
+            .display()
+            .to_string(),
+        first.display().to_string(),
+        instruction_file_list(&["AGENTS.md", "a/AGENTS.md", "d/AGENTS.md"]),
+    ] {
+        assert!(task.contains(&named), "{named} in {task}");
+    }
+    let diff = scene.read_check_file("a-code-read-input.diff");
+    assert!(
+        diff.contains("d/new.rs") && diff.contains("a/b.rs"),
+        "{diff}"
+    );
+    assert!(!diff.contains("other-"), "{diff}");
+
+    // A second call at the same commit uses the same reader worktree.
+    scene.prepare(&["code-read"]);
+    let task = scene.read_check_file("a-code-read-2-task.md");
+    assert!(task.contains(&first.display().to_string()), "{task}");
+    assert_eq!(scene.reader_worktrees(), std::slice::from_ref(&first));
+
+    // The work goes on, and the reader worktree stays as it was.
+    let second_head = commit_file(&scene.git, &scene.worktree, "a/b.rs", "four\n");
+    let read = || fs::read_to_string(first.join("a/b.rs")).unwrap();
+    assert_eq!(read(), "two\n");
+
+    // The next head gets a reader worktree of its own. The first one stays while one
+    // of its tasks waits for its answer.
+    let answer = "## Findings\n\n1. `a/b.rs:1`: it is wrong.\n";
+    fs::write(scene.check_file("a-code-read.md"), answer).unwrap();
+    let (_, warnings) = scene.prepare(&["code-read"]);
+    assert_eq!(warnings, Vec::<String>::new());
+    assert_eq!(
+        scene.activities().last(),
+        Some(&checks_prepared(&second_head, 1, 0))
+    );
+    assert_eq!(scene.reader_worktrees().len(), 2);
+    assert!(scene.reader_worktrees().contains(&first));
+
+    // With all its answers there, it stays only for a file that somebody left in it.
+    fs::write(scene.check_file("a-code-read-2.md"), "no findings\n").unwrap();
+    fs::write(first.join("left.txt"), "left\n").unwrap();
+    let (_, warnings) = scene.prepare(&["code-read"]);
+    let [warning] = warnings.as_slice() else {
+        panic!("{warnings:?}");
+    };
+    assert!(warning.contains(&first.display().to_string()), "{warning}");
+    assert!(scene.reader_worktrees().contains(&first));
+
+    fs::remove_file(first.join("left.txt")).unwrap();
+    let (_, warnings) = scene.prepare(&["code-read"]);
+    assert_eq!(warnings, Vec::<String>::new());
+    assert!(!first.exists());
+    assert_eq!(scene.reader_worktrees().len(), 1);
+    scene.serving.stop_cleanly();
+}
+
+/// A call that has to be refused.
+struct RefusedCall {
+    name: &'static str,
+    /// Brings the repository into the state of the row.
+    arrange: fn(&Scene),
+    session: &'static str,
+    check: &'static str,
+    is_expected: fn(&CheckCommandError) -> bool,
+}
+
+/// Returns a row of the session that holds the unit, which names the check of a
+/// change.
+fn refused_change(
+    name: &'static str,
+    arrange: fn(&Scene),
+    is_expected: fn(&CheckCommandError) -> bool,
+) -> RefusedCall {
+    RefusedCall {
+        name,
+        arrange,
+        session: "s1",
+        check: "code-read",
+        is_expected,
+    }
+}
+
+/// Says whether `e` names `operation` and the changed files `files`.
+fn is_stopped_at(e: &CheckCommandError, operation: OperationInProgress, files: &[&str]) -> bool {
+    matches!(e, CheckCommandError::OperationInProgress { operation: o, files: f }
+        if *o == operation && f == files)
+}
+
+/// Checks that the call of `row` is refused with its reason and leaves nothing.
+fn check_call_is_refused(row: &RefusedCall) {
+    let name = row.name;
+    let scene = make_scene();
+    (row.arrange)(&scene);
+    // The check of the plan could be prepared, and it is not either.
+    let e = scene
+        .prepare_as(row.session, "a", &["plan-read", row.check])
+        .unwrap_err();
+    assert!((row.is_expected)(&e), "{name}: {e:?}");
+    assert!(!checks_folder(&scene.unit_folder()).exists(), "{name}");
+    assert!(scene.reader_worktrees().is_empty(), "{name}");
+    assert_eq!(scene.activities(), [], "{name}");
+    scene.serving.stop_cleanly();
+}
+
+#[test]
+fn half_a_change_is_not_prepared() {
+    // Each row leaves a repository that the next one could not go on from, so each
+    // has a scene of its own.
+    let rows = [
+        refused_change(
+            "a changed file",
+            |s| write_file(&s.worktree, "a/b.rs", "four\n"),
+            |e| matches!(e, CheckCommandError::UncommittedChanges { files } if files == &["a/b.rs"]),
+        ),
+        refused_change(
+            "a new file in a new folder",
+            |s| write_file(&s.worktree, "e/new.rs", "new\n"),
+            |e| matches!(e, CheckCommandError::UncommittedChanges { files } if files == &["e/new.rs"]),
+        ),
+        refused_change(
+            "a rebase",
+            |s| fail_git(&s.git, &s.worktree, &["rebase", "feed-b"]),
+            |e| is_stopped_at(e, OperationInProgress::Rebase, &["a/b.rs"]),
+        ),
+        refused_change(
+            "a rebase without a changed file",
+            |s| {
+                let rebase = ["rebase", "--force-rebase", "--exec", "false", "feed-other"];
+                fail_git(&s.git, &s.worktree, &rebase);
+            },
+            |e| is_stopped_at(e, OperationInProgress::Rebase, &[]),
+        ),
+        refused_change(
+            "a merge",
+            |s| fail_git(&s.git, &s.worktree, &["merge", "feed-b~1"]),
+            |e| is_stopped_at(e, OperationInProgress::Merge, &["a/b.rs"]),
+        ),
+        refused_change(
+            "a cherry-pick",
+            |s| fail_git(&s.git, &s.worktree, &["cherry-pick", "feed-b~1"]),
+            |e| is_stopped_at(e, OperationInProgress::CherryPick, &["a/b.rs"]),
+        ),
+        refused_change(
+            "a cherry-pick of two commits without a changed file",
+            |s| {
+                let pick = ["cherry-pick", "feed-b~2..feed-b"];
+                fail_git(&s.git, &s.worktree, &pick);
+                // The commit ends the first pick, and the second one is left to do.
+                commit_file(&s.git, &s.worktree, "a/b.rs", "both\n");
+            },
+            |e| is_stopped_at(e, OperationInProgress::CherryPick, &[]),
+        ),
+        refused_change(
+            "a revert",
+            |s| fail_git(&s.git, &s.worktree, &["revert", "--no-edit", "feed-a~1"]),
+            |e| is_stopped_at(e, OperationInProgress::Revert, &["a/b.rs"]),
+        ),
+        refused_change(
+            "a diff that git cannot read",
+            |s| {
+                let blob = s
+                    .git
+                    .read_text(&s.main, &["rev-parse", "feed-other:a/b.rs"])
+                    .unwrap();
+                let (folder, file) = blob.split_at(2);
+                fs::remove_file(s.main.join(".git/objects").join(folder).join(file)).unwrap();
+            },
+            |e| matches!(e, CheckCommandError::Other(e) if e.to_string().contains("unable to read")),
+        ),
+        RefusedCall {
+            name: "an unknown check",
+            arrange: |_| (),
+            session: "s1",
+            check: "no-such-read",
+            is_expected: |e| {
+                matches!(e, CheckCommandError::UnknownCheck { name, known }
+                    if name == "no-such-read" && known == &["plan-read", "code-read"])
+            },
+        },
+        RefusedCall {
+            name: "a session that does not hold the unit",
+            arrange: |_| (),
+            session: "s2",
+            check: "code-read",
+            is_expected: |e| {
+                matches!(e, CheckCommandError::Other(e)
+                    if e.to_string().contains("does not hold unit 1"))
+            },
+        },
+    ];
+
+    // The rows wait for git and the disk most of the time, so they run side by side.
+    thread::scope(|threads| {
+        for row in &rows {
+            threads.spawn(|| check_call_is_refused(row));
+        }
+    });
+}
+
+/// How long a test watches that a waiting call writes nothing. A call without the
+/// lock writes its task in a part of this time.
+const WATCHED: Duration = Duration::from_secs(1);
+
+#[test]
+fn calls_for_one_file_wait_for_each_other() {
+    let scene = make_scene();
+    let worktrees = worktrees_folder(scene.paths.data_folder(), &scene.unit);
+    let prepare = |work_item| {
+        scene
+            .prepare_as("s1", work_item, &["code-read"])
+            .map(|output| output.warnings)
+            // The error cannot leave its thread.
+            .map_err(|e| e.to_string())
+    };
+    let no_warnings = Ok(Vec::new());
+
+    // The test holds the lock itself, so a missing lock shows without a race.
+    let held = acquire_lock(&worktrees.join("a")).unwrap();
+    thread::scope(|threads| {
+        let waiting = [(); 2].map(|()| threads.spawn(|| prepare("a")));
+        assert_eq!(prepare("b"), no_warnings);
+        thread::sleep(WATCHED);
+        assert!(scene.check_file("b-code-read-task.md").exists());
+        assert!(!scene.check_file("a-code-read-input.diff").exists());
+        assert_eq!(scene.reader_worktrees().len(), 1);
+        drop(held);
+        for call in waiting {
+            assert_eq!(call.join().unwrap(), no_warnings);
+        }
+    });
+
+    let readers = scene.reader_worktrees();
+    assert_eq!(readers.len(), 2);
+    for name in ["a-code-read-task.md", "a-code-read-2-task.md"] {
+        let task = scene.read_check_file(name);
+        let named = |p: &PathBuf| task.contains(&p.display().to_string());
+        assert!(readers.iter().any(named), "{task}");
+    }
+    scene.serving.stop_cleanly();
+}

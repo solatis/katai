@@ -316,11 +316,6 @@ impl TryFrom<RawCheckFindingCounts> for CheckFindingCounts {
 
 impl CheckFindingCounts {
     /// Counts `open` findings that are open and `closed` other ones.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "`katai check prepare` is not there yet")
-    )]
-    #[cfg_attr(test, allow(dead_code))]
     pub fn from_open_and_closed(open: u32, closed: u32) -> Self {
         Self {
             total: open + closed,
@@ -344,7 +339,9 @@ pub enum WorkItemActivity {
     /// Work on it started. `commit` is the head of its branch at that moment.
     Started { commit: CommitId },
     /// The tasks of its checks were written, each of which tells a reader what to
-    /// check. `commit` is the one that the readers read.
+    /// check. `commit` is the one at which the readers read the code: the head of
+    /// the branch, or for the checks of the plan the commit of the unit's base
+    /// branch.
     ChecksPrepared {
         commit: CommitId,
         findings: CheckFindingCounts,

@@ -1,0 +1,545 @@
+//! What the commands of `katai check` do between the command line and their
+//! output. `main.rs` prints what they return. The commands run git themselves and
+//! not through the server (ADR-42).
+
+use std::error::Error;
+use std::fmt;
+use std::path::Path;
+
+use crate::checks::{
+    CheckDefinition, CheckTarget, CheckTask, CheckTaskContext, CheckTaskHeader, compose_check_task,
+    count_findings, find_instruction_files, find_paths_named_in, next_check_task_paths,
+    read_check_tasks, write_check_task,
+};
+use crate::client::{ClientError, report_work_item_activity, request_work_unit_holder_check};
+use crate::command_context::{
+    CommandContext, CommandInput, WorkUnitBaseBranchError, find_work_unit_base_branch,
+    load_command_context,
+};
+use crate::event::{CommitId, WorkItemActivity, WorkItemActivityRecorded};
+use crate::files::{
+    FileError, WorkUnitKey, acquire_lock, checks_folder, local_note_path, parent_folder, plan_path,
+    read_file, repository_folder_name, work_unit_folder, worktrees_folder,
+};
+use crate::git_queries::{
+    ChangedFile, OperationInProgress, WorkUnitBaseBranch, find_local_branch_commit,
+    find_merge_base, find_origin_branch_commit, list_changed_files, list_files_at_commit,
+    list_worktrees, read_diff, read_worktree_status,
+};
+use crate::plan_header::{PlanHeader, read_plan_header};
+use crate::programs::{Git, escape_control_characters};
+use crate::reader_worktrees::{
+    find_unused_reader_worktrees, make_reader_worktree, remove_reader_worktrees,
+};
+use crate::repository_state::BranchName;
+use crate::server::{WorkItemActivityRequest, WorkUnitRequestQuery};
+use crate::slug::Slug;
+use crate::steps::format::join_parts;
+use crate::subagents::{SubagentSpec, format_subagent_start, format_subagent_wait};
+use crate::typed_key::TextSerializable as _;
+
+#[cfg(test)]
+mod tests;
+
+/// Why a command of `katai check` did nothing. Each text is one line.
+#[derive(Debug)]
+pub enum CheckCommandError {
+    /// katai has no check `name`. `known` are the names of those that it has.
+    UnknownCheck {
+        name: String,
+        known: Vec<&'static str>,
+    },
+    /// The worktree of the work item holds changes that no commit has, in `files`.
+    UncommittedChanges {
+        files: Vec<String>,
+    },
+    /// `operation` stopped in the worktree of the work item. It comes before the
+    /// changed `files`, because its way out comes first.
+    OperationInProgress {
+        operation: OperationInProgress,
+        files: Vec<String>,
+    },
+    /// Neither the repository nor `origin` has `branch`, which is the branch of the
+    /// work item or the one on the line `Base:` of its plan.
+    MissingBranch {
+        branch: BranchName,
+    },
+    WorkUnitBaseBranch(WorkUnitBaseBranchError),
+    /// What a function that the command called returned, such as the error of a
+    /// plan that is not there.
+    Other(Box<dyn Error>),
+}
+
+/// Returns the name of `o` with its article, as git's messages have it.
+fn describe_operation(o: OperationInProgress) -> &'static str {
+    match o {
+        OperationInProgress::Rebase => "a rebase",
+        OperationInProgress::Merge => "a merge",
+        OperationInProgress::CherryPick => "a cherry-pick",
+        OperationInProgress::Revert => "a revert",
+    }
+}
+
+/// Joins paths of a repository for an error of one line.
+fn join_paths(paths: &[String]) -> String {
+    escape_control_characters(&paths.join(", "))
+}
+
+impl fmt::Display for CheckCommandError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UnknownCheck { name, known } => {
+                write!(
+                    f,
+                    "katai has no check `{}`. ",
+                    escape_control_characters(name)
+                )?;
+                if known.is_empty() {
+                    write!(f, "It has none yet")
+                } else {
+                    write!(f, "It has: {}", known.join(", "))
+                }
+            }
+            Self::UncommittedChanges { files } => write!(
+                f,
+                "the worktree of the work item has uncommitted changes, which no reader would see: {}. Commit or stash them first",
+                join_paths(files)
+            ),
+            Self::OperationInProgress { operation, files } => {
+                write!(
+                    f,
+                    "{} is in progress in the worktree of the work item, so its branch holds only a part of the change. Finish or abort it first",
+                    describe_operation(*operation)
+                )?;
+                if files.is_empty() {
+                    Ok(())
+                } else {
+                    write!(
+                        f,
+                        ". These files have uncommitted changes: {}",
+                        join_paths(files)
+                    )
+                }
+            }
+            Self::MissingBranch { branch } => write!(
+                f,
+                "there is no branch `{}`, neither a local one nor one of `origin`",
+                branch.to_text()
+            ),
+            Self::WorkUnitBaseBranch(e) => e.fmt(f),
+            Self::Other(e) => e.fmt(f),
+        }
+    }
+}
+
+impl Error for CheckCommandError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::WorkUnitBaseBranch(e) => Some(e),
+            Self::Other(e) => Some(&**e),
+            Self::UnknownCheck { .. }
+            | Self::UncommittedChanges { .. }
+            | Self::OperationInProgress { .. }
+            | Self::MissingBranch { .. } => None,
+        }
+    }
+}
+
+/// Wraps `e`, which a function that the command called returned.
+fn wrap_other(e: impl Into<Box<dyn Error>>) -> CheckCommandError {
+    CheckCommandError::Other(e.into())
+}
+
+/// What the readers of one target get, read before anything is written.
+struct CheckInput {
+    target: CheckTarget,
+    /// The plan, or the diff of the change.
+    text: String,
+    /// The commit at which the readers read the code.
+    commit: CommitId,
+    instruction_files: Vec<String>,
+}
+
+/// Reads the plan `plan`, whose readers read the code at the commit of
+/// `unit_base_branch`.
+fn read_plan_input(
+    git: &Git,
+    main_worktree: &Path,
+    plan: &Path,
+    unit_base_branch: &WorkUnitBaseBranch,
+) -> Result<CheckInput, CheckCommandError> {
+    let bytes = read_file(plan).map_err(wrap_other)?.unwrap_or_default();
+    let text = String::from_utf8_lossy(&bytes).into_owned();
+    let commit = unit_base_branch.commit.clone();
+    let tracked = list_files_at_commit(git, main_worktree, &commit).map_err(wrap_other)?;
+    let touched = find_paths_named_in(&text, &tracked);
+    Ok(CheckInput {
+        target: CheckTarget::Plan,
+        instruction_files: find_instruction_files(&tracked, &touched),
+        text,
+        commit,
+    })
+}
+
+/// Returns the commit of the branch `branch` of a work item. The local branch comes
+/// first, because the worktree of the work item moves it before any push.
+fn find_work_item_branch_commit(
+    git: &Git,
+    main_worktree: &Path,
+    branch: &BranchName,
+) -> Result<CommitId, CheckCommandError> {
+    let local = find_local_branch_commit(git, main_worktree, branch).map_err(wrap_other)?;
+    let commit = match local {
+        Some(commit) => Some(commit),
+        None => find_origin_branch_commit(git, main_worktree, branch).map_err(wrap_other)?,
+    };
+    commit.ok_or_else(|| CheckCommandError::MissingBranch {
+        branch: branch.clone(),
+    })
+}
+
+/// Checks that the branch `branch` holds the whole change: that the worktree that has
+/// it has no uncommitted changes and no operation in progress.
+fn check_change_is_whole(
+    git: &Git,
+    main_worktree: &Path,
+    branch: &BranchName,
+) -> Result<(), CheckCommandError> {
+    let worktrees = list_worktrees(git, main_worktree).map_err(wrap_other)?;
+    // The folder that has the branch checked out or in a rebase is the one whose
+    // state counts. Where none has it, nothing uncommitted can belong to it.
+    let Some(worktree) = worktrees.iter().find(|w| w.branch.as_ref() == Some(branch)) else {
+        return Ok(());
+    };
+    let status = read_worktree_status(git, &worktree.path).map_err(wrap_other)?;
+    let files = status.uncommitted_files;
+    match status.operation_in_progress {
+        // During a rebase the head holds only a part of the commits, and readers
+        // would report the others as missing.
+        Some(operation) => Err(CheckCommandError::OperationInProgress { operation, files }),
+        None if files.is_empty() => Ok(()),
+        None => Err(CheckCommandError::UncommittedChanges { files }),
+    }
+}
+
+/// Reads the change of the work item whose plan has the header `h`: the head of its
+/// branch, and the diff from the commit where it left its base branch.
+fn read_change_input(
+    git: &Git,
+    main_worktree: &Path,
+    h: &PlanHeader,
+    unit_base_branch: &WorkUnitBaseBranch,
+) -> Result<CheckInput, CheckCommandError> {
+    check_change_is_whole(git, main_worktree, &h.branch)?;
+    let head = find_work_item_branch_commit(git, main_worktree, &h.branch)?;
+    // The commit of the unit's base branch is that of `origin`. Any other base is
+    // the branch of a work item.
+    let base = if h.base_branch == unit_base_branch.name {
+        unit_base_branch.commit.clone()
+    } else {
+        find_work_item_branch_commit(git, main_worktree, &h.base_branch)?
+    };
+    // The base can have gone on since, and its own commits are no part of this
+    // change.
+    let from = find_merge_base(git, main_worktree, &base, &head)
+        .map_err(wrap_other)?
+        .ok_or_else(|| {
+            wrap_other(format!(
+                "the branch `{}` shares no commit with its base branch `{}`",
+                h.branch.to_text(),
+                h.base_branch.to_text()
+            ))
+        })?;
+    let tracked = list_files_at_commit(git, main_worktree, &head).map_err(wrap_other)?;
+    let touched: Vec<String> = list_changed_files(git, main_worktree, &from, &head)
+        .map_err(wrap_other)?
+        .into_iter()
+        .flat_map(|f| match f {
+            ChangedFile::Added { path }
+            | ChangedFile::Deleted { path }
+            | ChangedFile::Modified { path } => vec![path],
+            ChangedFile::Renamed { old_path, path } => vec![old_path, path],
+        })
+        .collect();
+    Ok(CheckInput {
+        target: CheckTarget::Change,
+        text: read_diff(git, main_worktree, &from, &head).map_err(wrap_other)?,
+        commit: head,
+        instruction_files: find_instruction_files(&tracked, &touched),
+    })
+}
+
+/// Reports to the server that `activity` happened to `work_item`, for the session of
+/// `cx`, which runs its command in `folder`.
+fn report_activity(
+    cx: &CommandContext,
+    folder: &Path,
+    work_unit_number: u32,
+    work_item: &Slug,
+    activity: WorkItemActivity,
+) -> Result<(), ClientError> {
+    let r = WorkItemActivityRequest {
+        main_worktree: cx.repository.main_worktree.clone(),
+        work_unit_number,
+        working_folder: folder.to_path_buf(),
+        event: WorkItemActivityRecorded {
+            work_item: work_item.clone(),
+            activity,
+        },
+    };
+    report_work_item_activity(&cx.server, &r, &cx.caller)
+}
+
+/// Returns the check `name` of `definitions`.
+fn find_check<'a>(
+    definitions: &'a [CheckDefinition],
+    name: &str,
+) -> Result<&'a CheckDefinition, CheckCommandError> {
+    definitions
+        .iter()
+        .find(|d| d.name == name)
+        .ok_or_else(|| CheckCommandError::UnknownCheck {
+            name: name.to_owned(),
+            known: definitions.iter().map(|d| d.name).collect(),
+        })
+}
+
+/// The call of `katai check prepare`.
+pub struct PrepareChecksCall {
+    pub work_unit_number: u32,
+    pub work_item: Slug,
+    pub checks: Vec<String>,
+}
+
+/// What `katai check prepare` prints.
+#[derive(Debug)]
+pub struct PrepareChecksOutput {
+    /// How to start each reader and how to wait for them.
+    pub text: String,
+    /// What went wrong after the tasks were written.
+    pub warnings: Vec<String>,
+}
+
+/// Writes the next task of the check `d` for the call `c` into the folder `checks`,
+/// with the text that its reader reads, and returns the task. The caller holds the
+/// lock of the work item.
+fn write_task(
+    checks: &Path,
+    c: &PrepareChecksCall,
+    d: &CheckDefinition,
+    input: &CheckInput,
+    worktree: &Path,
+    local_note: Option<&Path>,
+) -> Result<CheckTask, FileError> {
+    let paths = next_check_task_paths(checks, &c.work_item, d)?;
+    let header = CheckTaskHeader {
+        work_unit_number: c.work_unit_number,
+        work_item: c.work_item.clone(),
+        check: Slug::try_from(d.name.to_owned()).expect("the name of a check is a slug"),
+        commit: input.commit.clone(),
+    };
+    let task_context = CheckTaskContext {
+        work_item: &c.work_item,
+        input: &paths.input,
+        worktree,
+        commit: &input.commit,
+        instruction_files: &input.instruction_files,
+        local_note,
+    };
+    let text = compose_check_task(&header, d, &task_context, &paths.task);
+    write_check_task(&paths, &input.text, &text)?;
+    Ok(CheckTask {
+        header,
+        path: paths.task,
+        answer: None,
+    })
+}
+
+/// Returns how the session of `cx` starts the reader of each of `tasks`, a check
+/// with the path of its task file, and how it waits for them.
+fn format_reader_starts(cx: &CommandContext, tasks: &[(&CheckDefinition, &Path)]) -> Vec<String> {
+    let agent = cx.caller.agent;
+    let capabilities = agent.capabilities();
+    tasks
+        .iter()
+        .flat_map(|(d, task)| {
+            let reader = SubagentSpec {
+                name: d.subagent,
+                role: d.role,
+                prompt: &format!("Read your task from `{}` and do it.", task.display()),
+            };
+            format_subagent_start(&reader, &cx.settings, &capabilities)
+        })
+        .chain([format_subagent_wait(&agent.subagent_wait_method())])
+        .collect()
+}
+
+/// Removes the reader worktrees of `work_item` beside `reader_worktree` that nobody
+/// reads any more, and returns a warning for each that stays although nobody does.
+/// `head` is the present head of the branch, and `tasks` are all tasks of
+/// `work_item`.
+fn remove_old_reader_worktrees(
+    cx: &CommandContext,
+    reader_worktree: &Path,
+    work_item: &Slug,
+    head: &CommitId,
+    tasks: &[CheckTask],
+) -> Vec<String> {
+    let main_worktree = cx.repository.main_worktree.as_path();
+    let all = match list_worktrees(&cx.git, main_worktree) {
+        Ok(all) => all,
+        Err(e) => return vec![format!("no old reader worktree was removed: {e}")],
+    };
+    let folder = parent_folder(reader_worktree);
+    let unused = find_unused_reader_worktrees(&all, folder, work_item, head, tasks);
+    remove_reader_worktrees(&cx.git, main_worktree, &unused)
+        .into_iter()
+        .map(|(path, reason)| {
+            let path = escape_control_characters(&path.display().to_string());
+            format!("the old reader worktree {path} stays: {reason}")
+        })
+        .collect()
+}
+
+/// Runs `katai check prepare`: writes the task of each named check, and returns how
+/// to start the readers. `definitions` are the checks that katai has, and a test
+/// passes its own. Where it fails before its first write, there is no task and no
+/// event.
+pub fn prepare_checks(
+    i: &CommandInput,
+    definitions: &[CheckDefinition],
+    c: &PrepareChecksCall,
+) -> Result<PrepareChecksOutput, CheckCommandError> {
+    // We read everything first, so that a failure leaves no half of a task behind.
+    //
+    // 1. We load the context of the command, and ask the server whether the session
+    //    holds the unit. The server would refuse the event of any other session, and
+    //    by then the tasks would be written.
+    // 2. We find the definition of each named check and read the header of the
+    //    plan.
+    // 3. We take the lock of the work item and hold it to the end. Two calls that
+    //    make one reader worktree at the same moment both fail. The lock also keeps
+    //    the number of a new task unique, and it keeps this call from removing a
+    //    reader worktree that another one is about to use.
+    // 4. We read what the readers get, once for each target that a check has. A
+    //    change that is not committed whole ends the call here.
+    // 5. We make the reader worktree for a change, and write the input and the task
+    //    of each check.
+    // 6. We report one event per target, because each has a commit of its own. From
+    //    here on the tasks are there, so a failure is a warning, and the session
+    //    still learns how to start their readers.
+    // 7. We remove the reader worktrees that nobody reads any more. The new tasks
+    //    are written by now, so the present one counts as in use.
+    // 8. We return the starts of the readers and the wait.
+
+    // 1. load the context and ask for the holder
+    let cx = load_command_context(i).map_err(wrap_other)?;
+    let main_worktree = &cx.repository.main_worktree;
+    let q = WorkUnitRequestQuery {
+        main_worktree: main_worktree.clone(),
+        work_unit_number: c.work_unit_number,
+    };
+    request_work_unit_holder_check(&cx.server, &q, &cx.caller).map_err(wrap_other)?;
+
+    // 2. find the checks and read the header
+    let named = c
+        .checks
+        .iter()
+        .map(|name| find_check(definitions, name))
+        .collect::<Result<Vec<_>, _>>()?;
+    let data_folder = i.paths.data_folder();
+    let unit = WorkUnitKey {
+        repository_folder_name: repository_folder_name(main_worktree),
+        number: c.work_unit_number,
+    };
+    let unit_folder = work_unit_folder(data_folder, &unit);
+    let plan = plan_path(&unit_folder, c.work_item.as_str());
+    let header = read_plan_header(&plan).map_err(wrap_other)?;
+
+    // 3. take the lock
+    let worktrees = worktrees_folder(data_folder, &unit);
+    let _lock = acquire_lock(&worktrees.join(c.work_item.as_str())).map_err(wrap_other)?;
+
+    // 4. read what the readers get
+    let checks = checks_folder(&unit_folder);
+    let mut tasks = read_check_tasks(&checks, &c.work_item).map_err(wrap_other)?;
+    let unit_base_branch =
+        find_work_unit_base_branch(&cx).map_err(CheckCommandError::WorkUnitBaseBranch)?;
+    let main_folder = main_worktree.as_path();
+    let has_target = |target| named.iter().any(|d| d.target == target);
+    let mut inputs = Vec::new();
+    if has_target(CheckTarget::Plan) {
+        inputs.push(read_plan_input(
+            &cx.git,
+            main_folder,
+            &plan,
+            &unit_base_branch,
+        )?);
+    }
+    if has_target(CheckTarget::Change) {
+        inputs.push(read_change_input(
+            &cx.git,
+            main_folder,
+            &header,
+            &unit_base_branch,
+        )?);
+    }
+    let note = local_note_path(data_folder, &unit.repository_folder_name);
+    let local_note = note.is_file().then_some(note.as_path());
+
+    // 5. make the reader worktree and write the tasks
+    let head = inputs
+        .iter()
+        .find(|input| input.target == CheckTarget::Change)
+        .map(|input| &input.commit);
+    let reader_worktree = head
+        .map(|head| make_reader_worktree(&cx.git, main_folder, &worktrees, &c.work_item, head))
+        .transpose()
+        .map_err(wrap_other)?;
+    let mut written = Vec::new();
+    for d in named {
+        let input = inputs
+            .iter()
+            .find(|input| input.target == d.target)
+            .expect("the input of each target of a named check was read");
+        let worktree = match d.target {
+            CheckTarget::Plan => main_folder,
+            CheckTarget::Change => reader_worktree
+                .as_deref()
+                .expect("a check of a change has a reader worktree"),
+        };
+        let task = write_task(&checks, c, d, input, worktree, local_note).map_err(wrap_other)?;
+        written.push((d, task.path.clone()));
+        tasks.push(task);
+    }
+
+    // 6. report the events
+    let mut warnings = Vec::new();
+    for input in &inputs {
+        let activity = WorkItemActivity::ChecksPrepared {
+            commit: input.commit.clone(),
+            findings: count_findings(&tasks),
+        };
+        if let Err(e) = report_activity(&cx, i.folder, c.work_unit_number, &c.work_item, activity) {
+            warnings.push(format!(
+                "the tasks are written, but `katai status` does not show it: {e}"
+            ));
+        }
+    }
+
+    // 7. remove the old reader worktrees
+    if let Some((head, present)) = head.zip(reader_worktree.as_deref()) {
+        let kept = remove_old_reader_worktrees(&cx, present, &c.work_item, head, &tasks);
+        warnings.extend(kept);
+    }
+
+    // 8. return the text
+    let starts: Vec<_> = written
+        .iter()
+        .map(|(d, task)| (*d, task.as_path()))
+        .collect();
+    Ok(PrepareChecksOutput {
+        text: join_parts(format_reader_starts(&cx, &starts)),
+        warnings,
+    })
+}

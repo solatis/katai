@@ -25,6 +25,13 @@ pub(crate) fn run_git(git: &Git, folder: &Path, arguments: &[&str]) {
     git.run(folder, &all).unwrap();
 }
 
+/// Runs git in `folder` as `run_git` does, for a command that has to stop with an
+/// error, such as a merge with a conflict.
+pub(crate) fn fail_git(git: &Git, folder: &Path, arguments: &[&str]) {
+    let all = [SCRATCH_SETTINGS, arguments].concat();
+    git.run(folder, &all).unwrap_err();
+}
+
 /// Makes an empty commit. `git worktree add` needs one to check out.
 fn commit(git: &Git, repository: &Path) {
     let arguments = ["commit", "-q", "--allow-empty", "-m", "first"];

@@ -35,7 +35,7 @@ fn drawn_file_actions() -> impl Strategy<Value = Vec<(FileAction, bool)>> {
 }
 
 /// Commits every file of `repository` and returns the commit.
-fn commit_all(git: &Git, repository: &Path) -> CommitId {
+pub(crate) fn commit_all(git: &Git, repository: &Path) -> CommitId {
     run_git(git, repository, &["add", "--all"]);
     let arguments = ["commit", "-q", "--allow-empty", "-m", "files"];
     run_git(git, repository, &arguments);

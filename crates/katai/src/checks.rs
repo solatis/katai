@@ -9,8 +9,10 @@ use std::path::{Path, PathBuf};
 
 use askama::Template;
 
-use crate::check_answers::{CheckAnswerFile, NO_FINDINGS_LINE, NOTES_HEADING, parse_answer_file};
-use crate::event::CommitId;
+use crate::check_answers::{
+    CheckAnswerFile, FindingStatus, NO_FINDINGS_LINE, NOTES_HEADING, parse_answer_file,
+};
+use crate::event::{CheckFindingCounts, CommitId};
 use crate::files::{
     FileError, collect_file_paths, make_folder, parent_folder, read_file, write_atomic,
 };
@@ -27,6 +29,13 @@ pub enum CheckTarget {
 }
 
 /// The values that the task of a check is filled with.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "`CHECKS` is empty, and only the task of a check reads the values"
+    )
+)]
 pub struct CheckTaskContext<'a> {
     pub work_item: &'a Slug,
     /// The saved text that the reader reads first.
@@ -272,6 +281,21 @@ pub fn read_check_tasks(checks: &Path, work_item: &Slug) -> Result<Vec<CheckTask
         );
     }
     Ok(tasks)
+}
+
+/// Counts the findings of `tasks`.
+pub fn count_findings(tasks: &[CheckTask]) -> CheckFindingCounts {
+    let findings = tasks
+        .iter()
+        .filter_map(|t| t.answer.as_ref())
+        .flat_map(|a| &a.findings);
+    let (open, closed) = findings.fold((0, 0), |(open, closed), f| match f.status {
+        // The work is not done before the owner's answer is applied, so a finding
+        // that waits for them counts as open here (ADR-18).
+        FindingStatus::Open | FindingStatus::AwaitingOwner => (open + 1, closed),
+        FindingStatus::Closed { .. } => (open, closed + 1),
+    });
+    CheckFindingCounts::from_open_and_closed(open, closed)
 }
 
 /// Returns each folder above the file `path`, as `a/` and `a/b/` for

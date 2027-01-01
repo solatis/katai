@@ -11,7 +11,7 @@ use crate::repository_state::BranchName;
 use crate::typed_key::TextSerializable as _;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// The exit status of a query that git understood and whose answer is that
 /// there is no such commit. Another failure has another status.

@@ -655,10 +655,6 @@ pub fn request_work_unit_branches(
 /// Asks the server `s` whether the session `caller` holds the unit that `q`
 /// names. Waits and fails as `send_http_request` does. A session that does not
 /// hold it gets an error whose reason names the holder.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "`katai check prepare` is not there yet")
-)]
 pub fn request_work_unit_holder_check(
     s: &DiscoveredServer,
     q: &WorkUnitRequestQuery,
@@ -672,10 +668,6 @@ pub fn request_work_unit_holder_check(
 /// Reports to the server `s` what happened to a work item. Waits and fails as
 /// `send_http_request` does. After a `RequestFailed` without an answer the event
 /// may be in the log.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "`katai check prepare` is not there yet")
-)]
 pub fn report_work_item_activity(
     s: &DiscoveredServer,
     r: &WorkItemActivityRequest,

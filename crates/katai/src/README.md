@@ -30,7 +30,7 @@
   14. `server.rs`
   15. `client.rs`
   16. `command_context.rs`
-  17. `step_command.rs`, `install.rs`
+  17. `step_command.rs`, `check_command.rs`, `install.rs`
   18. `main.rs`
 
 - **Add a check of a plan or of a change to `CHECKS` in `checks.rs`**, and not

@@ -14,4 +14,5 @@ The texts of the test stage, on which the tests of the step engine run.
 | `steps/reply.md`           | The text of `Reply`                                               | Changing the step that acts on the owner's reply                           |
 | `steps/report.md`          | The text of `Report`, without a value                             | Changing the step that posts the report                                    |
 | `tasks/subagent.md`        | The prompt of the subagent that `RunSubagent` has a session start | Changing the step that starts a subagent, writing the prompt of a subagent |
+| `tasks/check.md`           | The task of both checks that the tests of `katai check` make      | Writing the task of a check, testing what such a task is filled with       |
 | `refusals/no-work-item.md` | The refusal of a unit without a work item                         | Testing a refusal at `start`                                               |

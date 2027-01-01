@@ -575,11 +575,6 @@ const WORKTREES_FOLDER: &str = "worktrees";
 /// Returns the folder of the worktrees of the unit `u`, as
 /// `repos/feed-518cce/worktrees/unit-0041/`. It lies outside the unit's own
 /// folder, which holds only its log, its artifacts and its messages (ADR-41).
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "`katai check prepare` is not there yet")
-)]
-#[cfg_attr(test, allow(dead_code))]
 pub fn worktrees_folder(data_folder: &Path, u: &WorkUnitKey) -> PathBuf {
     data_folder
         .join(REPOSITORIES_FOLDER)
@@ -745,11 +740,6 @@ pub fn artifacts_folder(work_unit_folder: &Path) -> PathBuf {
 
 /// Returns the folder of the tasks and the answers of the checks of the unit
 /// whose folder is `work_unit_folder`.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "`katai check prepare` is not there yet")
-)]
-#[cfg_attr(test, allow(dead_code))]
 pub fn checks_folder(work_unit_folder: &Path) -> PathBuf {
     artifacts_folder(work_unit_folder).join(CHECKS_FOLDER)
 }

@@ -11,17 +11,8 @@ mod adapter;
 mod agent_files;
 mod agent_settings;
 mod artifacts;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "`katai check prepare` is not there yet")
-)]
-#[cfg_attr(test, allow(dead_code))]
 mod check_answers;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "`katai check prepare` is not there yet")
-)]
-#[cfg_attr(test, allow(dead_code))]
+mod check_command;
 mod checks;
 mod client;
 mod code_host;
@@ -29,11 +20,6 @@ mod command_context;
 mod event;
 mod event_store;
 mod files;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "`katai check prepare` is not there yet")
-)]
-#[cfg_attr(test, allow(dead_code))]
 mod git_queries;
 mod install;
 mod log;
@@ -41,11 +27,6 @@ mod plan_header;
 mod programs;
 mod pull_request_lookup;
 mod read_model;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "`katai check prepare` is not there yet")
-)]
-#[cfg_attr(test, allow(dead_code))]
 mod reader_worktrees;
 mod repository_location;
 mod repository_state;
@@ -80,14 +61,6 @@ mod step_command;
 )]
 #[cfg_attr(test, allow(dead_code))]
 mod steps;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "no step or command of katai starts a subagent yet"
-    )
-)]
-#[cfg_attr(test, allow(dead_code))]
 mod subagents;
 mod typed_key;
 mod url_host;
@@ -110,6 +83,8 @@ use tokio::runtime::Runtime;
 
 use crate::adapter::CodingAgent;
 use crate::agent_files::read_agent_folders;
+use crate::check_command::{PrepareChecksCall, prepare_checks};
+use crate::checks::CHECKS;
 use crate::client::{
     API_PREFIX, DiscoveredServer, REQUEST_TIMEOUT, discover_server, request_settings_change,
     request_status, request_status_correction, request_work_unit_list,
@@ -194,6 +169,9 @@ enum Command {
     /// Corrects the statuses of work items.
     #[command(subcommand)]
     WorkItem(WorkItemCommand),
+    /// Prepares the checks of a plan or of a change, which readers make.
+    #[command(subcommand)]
+    Check(CheckCommand),
     /// Calls a step of a stage and prints its text. Above the text it lists each
     /// state of a unit that the call changed, such as a run that ended. A coding
     /// agent runs this command when a skill, or the text of the step before,
@@ -333,6 +311,29 @@ enum WorkItemCommand {
         /// this option the command refuses to change a status of a finished unit.
         #[arg(long)]
         reopen: bool,
+    },
+}
+
+/// The commands on the checks of a work item.
+#[derive(Subcommand)]
+enum CheckCommand {
+    /// Writes the task of each named check and a copy of what its reader reads, and
+    /// prints how to start the readers and how to wait for them. A reader is a
+    /// subagent that changes no file of the repository. The readers of a change get
+    /// a worktree of their own at the head of its branch. Where the worktree of the
+    /// work item has uncommitted changes, or a rebase, a merge, a cherry-pick or a
+    /// revert in progress, the command names them and prepares nothing. It runs for
+    /// the session that holds the unit, and for the subagents of that session.
+    Prepare {
+        /// The number of the unit that the work item is in.
+        #[arg(long)]
+        work_unit: u32,
+        /// The slug of the work item, as `katai work-unit list` prints it.
+        #[arg(value_parser = parse_slug)]
+        work_item: Slug,
+        /// The name of a check. Give it once for each check.
+        #[arg(long = "check", value_name = "CHECK", required = true)]
+        checks: Vec<String>,
     },
 }
 
@@ -675,6 +676,21 @@ fn set_status(
     for line in format_work_unit_changes(&changes) {
         println!("{line}");
     }
+    Ok(())
+}
+
+/// Runs `katai check prepare` with the folders that `o` names and prints how to
+/// start the readers. Fails as `read_session_and_paths` and `prepare_checks` do.
+fn prepare_named_checks(o: RawPathOverrides, c: &PrepareChecksCall) -> Result<(), Box<dyn Error>> {
+    let (caller, f) = read_session_and_paths(o)?;
+    let input = CommandInput {
+        paths: &f,
+        folder: &env::current_dir()?,
+        caller,
+    };
+    let output = prepare_checks(&input, CHECKS, c)?;
+    print!("{}", output.text);
+    print_warnings(&output.warnings);
     Ok(())
 }
 
@@ -1070,6 +1086,18 @@ fn main() -> ExitCode {
         }) => {
             let correction = StatusCorrection::WorkItem { work_item, status };
             set_status(o, work_unit, correction, reopen).map(succeeded)
+        }
+        Command::Check(CheckCommand::Prepare {
+            work_unit,
+            work_item,
+            checks,
+        }) => {
+            let call = PrepareChecksCall {
+                work_unit_number: work_unit,
+                work_item,
+                checks,
+            };
+            prepare_named_checks(o, &call).map(succeeded)
         }
         Command::Step {
             stage,

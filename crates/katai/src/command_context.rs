@@ -124,11 +124,6 @@ impl Error for WorkUnitBaseBranchError {
 /// Finds the base branch of the unit from the settings and the repository of
 /// `c`: the setting `base_branch`, or else the default branch of `origin`. It
 /// fetches nothing, so the commit is as old as the last fetch.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "`katai check prepare` is not there yet")
-)]
-#[cfg_attr(test, allow(dead_code))]
 pub fn find_work_unit_base_branch(
     c: &CommandContext,
 ) -> Result<WorkUnitBaseBranch, WorkUnitBaseBranchError> {
