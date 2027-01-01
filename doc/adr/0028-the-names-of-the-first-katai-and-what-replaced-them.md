@@ -35,8 +35,9 @@ katai also carried words of their own for what now is the step engine.
   written. `verify` is in the plan alone, and `queue` in the merge alone.
 - **A context is the set of values that something is given for one call and
   that does not change, and the word before it says who is given it**, as
-  `StepContext` for a step. What was read in order to compute a result is an
-  input, and it is named for the result.
+  `StepContext` for a step. Values that
+  were read because something is computed from them are an input, and the word before
+  it says what is computed, as `CommandInput` for a `CommandContext`.
 
 ## Rejected alternatives
 
