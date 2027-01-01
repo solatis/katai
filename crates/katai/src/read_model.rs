@@ -89,7 +89,8 @@ pub struct Run {
     /// The stage's name.
     pub stage: String,
     /// The worktree that the run was started in. A session that picks the run up
-    /// may work in another one, and no event names that worktree.
+    /// may work in another one. This field then stays as it is, and only the working
+    /// folder in the events of that session shows the other worktree.
     pub worktree: ResolvedPath,
     /// The `start` of another stage that led to the run, where it is a run of
     /// `setup` that such a `start` started.
