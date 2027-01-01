@@ -1,12 +1,17 @@
 //! What a command that acts for a session reads before its own work: the
-//! session, the repository, the server, the settings and git. Also the base
-//! branch of the unit, which several of these commands need.
+//! session, the repository, the server, the settings and git. Also what several of
+//! these commands need: the base branch of the unit, the question whether the
+//! session holds it, and the report of what happened to a work item.
 
 use std::error::Error;
 use std::fmt;
 use std::path::Path;
 
-use crate::client::{DiscoveredServer, REQUEST_TIMEOUT, discover_server};
+use crate::client::{
+    ClientError, DiscoveredServer, REQUEST_TIMEOUT, discover_server, report_work_item_activity,
+    request_work_unit_holder_check,
+};
+use crate::event::{WorkItemActivity, WorkItemActivityRecorded};
 use crate::files::KataiPaths;
 use crate::git_queries::{
     WorkUnitBaseBranch, find_local_branch_commit, find_origin_branch_commit,
@@ -15,8 +20,10 @@ use crate::git_queries::{
 use crate::programs::{Git, GitQueryError};
 use crate::repository_location::{RepositoryLocation, find_repository_around, read_default_branch};
 use crate::repository_state::{BranchName, NotABranchName};
+use crate::server::{WorkItemActivityRequest, WorkUnitRequestQuery};
 use crate::session::CallingSession;
 use crate::setting_sources::{SettingSources, load_layered_settings};
+use crate::slug::Slug;
 use crate::stage_settings::{BASE_BRANCH, LayeredSettings};
 use crate::typed_key::TextSerializable as _;
 
@@ -79,6 +86,40 @@ pub fn load_command_context(i: &CommandInput) -> Result<CommandContext, Box<dyn 
         settings,
         git,
     })
+}
+
+/// Asks the server whether the session of `cx` holds the unit `work_unit_number`, and
+/// fails where it does not.
+pub fn check_session_holds_unit(
+    cx: &CommandContext,
+    work_unit_number: u32,
+) -> Result<(), ClientError> {
+    let q = WorkUnitRequestQuery {
+        main_worktree: cx.repository.main_worktree.clone(),
+        work_unit_number,
+    };
+    request_work_unit_holder_check(&cx.server, &q, &cx.caller)
+}
+
+/// Reports to the server that `activity` happened to `work_item`, for the session of
+/// `cx`, which runs its command in `folder`.
+pub fn report_activity(
+    cx: &CommandContext,
+    folder: &Path,
+    work_unit_number: u32,
+    work_item: &Slug,
+    activity: WorkItemActivity,
+) -> Result<(), ClientError> {
+    let r = WorkItemActivityRequest {
+        main_worktree: cx.repository.main_worktree.clone(),
+        work_unit_number,
+        working_folder: folder.to_path_buf(),
+        event: WorkItemActivityRecorded {
+            work_item: work_item.clone(),
+            activity,
+        },
+    };
+    report_work_item_activity(&cx.server, &r, &cx.caller)
 }
 
 /// Why katai cannot say which branch a unit goes into, or at which commit.

@@ -9,7 +9,7 @@ use crate::client::tests::{make_unit_at_step, serve_on};
 use crate::client::{RequestError, request_status_correction};
 use crate::event::{
     BriefStatus, CheckFindingCounts, ReviewChange, StatusCorrection, StepInvoked, WorkItem,
-    WorkItemReviewChange, WorkItemStatus,
+    WorkItemActivityRecorded, WorkItemReviewChange, WorkItemStatus,
 };
 use crate::event_store::messages::join_all_tasks;
 use crate::event_store::tests::started;

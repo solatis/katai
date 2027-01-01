@@ -30,15 +30,13 @@ use crate::checks_report::{
     find_earlier_plan_reading, format_unanswered_task, has_plan_changed, read_changed_line_counts,
     read_checks_report_input, read_unread_changes,
 };
-use crate::client::{
-    ClientError, report_work_item_activity, request_work_item_list, request_work_unit_holder_check,
-};
+use crate::client::{ClientError, request_work_item_list};
 use crate::command_context::{
-    CommandContext, CommandInput, WorkUnitBaseBranchError, find_work_unit_base_branch,
-    load_command_context,
+    CommandContext, CommandInput, WorkUnitBaseBranchError, check_session_holds_unit,
+    find_work_unit_base_branch, load_command_context, report_activity,
 };
 use crate::commit_id::CommitId;
-use crate::event::{CheckFindingCounts, WorkItemActivity, WorkItemActivityRecorded};
+use crate::event::{CheckFindingCounts, WorkItemActivity};
 use crate::files::{
     FileError, WorkUnitKey, acquire_lock, canonical_or_given, checks_folder, local_note_path,
     lock_for_edit, parent_folder, paths_eq_ignore_case, plan_path, repository_folder_name,
@@ -57,7 +55,7 @@ use crate::reader_worktrees::{
     find_unused_reader_worktrees, make_reader_worktree, remove_reader_worktrees,
 };
 use crate::repository_state::BranchName;
-use crate::server::{WorkItemActivityRequest, WorkUnitRequestQuery};
+use crate::server::WorkUnitRequestQuery;
 use crate::slug::Slug;
 use crate::steps::format::join_parts;
 use crate::subagents::{SubagentSpec, format_subagent_start, format_subagent_wait};
@@ -447,37 +445,6 @@ fn read_follow_up_texts(
             Ok((d.target, text?))
         })
         .collect()
-}
-
-/// Asks the server whether the session of `cx` holds the unit `work_unit_number`, and
-/// fails where it does not.
-fn check_session_holds_unit(cx: &CommandContext, work_unit_number: u32) -> Result<(), ClientError> {
-    let q = WorkUnitRequestQuery {
-        main_worktree: cx.repository.main_worktree.clone(),
-        work_unit_number,
-    };
-    request_work_unit_holder_check(&cx.server, &q, &cx.caller)
-}
-
-/// Reports to the server that `activity` happened to `work_item`, for the session of
-/// `cx`, which runs its command in `folder`.
-fn report_activity(
-    cx: &CommandContext,
-    folder: &Path,
-    work_unit_number: u32,
-    work_item: &Slug,
-    activity: WorkItemActivity,
-) -> Result<(), ClientError> {
-    let r = WorkItemActivityRequest {
-        main_worktree: cx.repository.main_worktree.clone(),
-        work_unit_number,
-        working_folder: folder.to_path_buf(),
-        event: WorkItemActivityRecorded {
-            work_item: work_item.clone(),
-            activity,
-        },
-    };
-    report_work_item_activity(&cx.server, &r, &cx.caller)
 }
 
 /// Reads the work items of the unit `work_unit_number`, whose folder is
