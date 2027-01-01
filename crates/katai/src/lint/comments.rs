@@ -37,8 +37,8 @@ fn split_step_number(text: &str) -> Option<(usize, &str)> {
 const STEP_SEPARATORS: [&str; 8] = [",", "&", "/", "+", "-", "and ", "or ", "to "];
 
 /// Returns the numbers of the steps that the comment `line` starts with, and its words behind
-/// them, or `None` for another line. A number of a step has a period and a space behind it, so
-/// `403 says that` has none. There are two numbers where the comment names two steps, which no
+/// them, or `None` for another line. A number of a step has a period behind it, and then a
+/// space or the end of the line, so `403 says that` has none. There are two numbers where the comment names two steps, which no
 /// comment should.
 fn parse_numbered_comment<'a>(s: &CommentSyntax, line: &'a str) -> Option<(Vec<usize>, &'a str)> {
     let text = s.strip_marker(line.trim_start())?.trim_start();
@@ -74,12 +74,14 @@ struct CommentStepList {
 }
 
 impl CommentStepList {
-    /// Says whether `r` stands in the body that the list explains.
+    /// Says whether `r` stands in the body that the list explains. A comment further out does
+    /// not, although it can stand above the line of code that ends the scope.
     fn encloses(&self, r: &CommentStepReference<'_>) -> bool {
         self.scope.contains(&r.line) && self.indent <= r.indent
     }
 
-    /// Says whether the list has the step `number`, or a gap in its place.
+    /// Says whether the list has the step `number`, or a gap in its place. The gap has a
+    /// diagnostic of its own, so the comment of that step gets none.
     fn reaches(&self, number: usize) -> bool {
         number > 0 && self.steps.iter().any(|(n, _)| *n >= number)
     }
@@ -102,8 +104,8 @@ struct Source<'a> {
     lines: Vec<SourceLine>,
 }
 
-/// What a line starts with that opens the body of a type or a module. The comments directly
-/// in such a body document its members.
+/// The words that start the line above the body of a type or a module. The comments directly in
+/// such a body document its members.
 const CONTAINER_WORDS: &[&str] = &[
     "struct",
     "class",
@@ -220,8 +222,9 @@ impl<'a> Source<'a> {
             .is_some_and(|above| opens_container(&format!("{} {{", self.text(above))))
     }
 
-    /// Returns the lines of the function around `line`, or those of the whole file where it
-    /// stands in none. They include the line that opens the body and the one that ends it.
+    /// Returns the lines of the outermost function around `line`, or those of the whole file
+    /// where it stands in none. They include the line that opens the body and the one below it,
+    /// which is the closing brace in most languages.
     fn find_function(&self, line: &SourceLine) -> Range<usize> {
         let mut opening = None;
         let mut inner = line;
@@ -299,9 +302,9 @@ impl<'a> Source<'a> {
         let in_blocks = blocks.iter().flat_map(|block| {
             let steps = self.read_steps(block);
             // A number further down in a comment is a part of its text.
-            let starts_with_step = steps.first().is_some_and(|(_, n)| *n == block[0].number);
+            let starts_with_step = steps.first().is_some_and(|(_, at)| *at == block[0].number);
             block.iter().filter(move |line| {
-                starts_with_step && steps.iter().any(|(_, n)| *n == line.number)
+                starts_with_step && steps.iter().any(|(_, at)| *at == line.number)
             })
         });
         let behind_code = self
@@ -347,7 +350,8 @@ impl<'a> Source<'a> {
             .any(|line| line.indent == block[0].indent)
     }
 
-    /// Finds the lists among `blocks`, each of which has the numbers of a list.
+    /// Finds the lists of steps among `blocks`. Each block is numbered as a list is, and can
+    /// still be an ordinary note.
     fn find_lists(
         &self,
         blocks: &[&[SourceLine]],
@@ -367,6 +371,7 @@ impl<'a> Source<'a> {
             if self.is_below_code(block) && !comes_back {
                 continue;
             }
+            // From here on this list explains the body, and not an earlier one beside it.
             for earlier in &mut lists {
                 if list.indent <= earlier.indent {
                     earlier.scope.end = earlier.scope.end.min(block[0].number);
@@ -472,12 +477,13 @@ pub fn check_comments(file: &Path, s: &CommentSyntax, text: &str) -> Vec<Comment
     //
     // 1. We group the comment lines into blocks, and drop those that document an item, because
     //    a list there explains no body.
-    // 2. We take each block with items numbered from 1 for a list, and every other numbered
-    //    comment for a reference. Then we find the body that each list explains. The references
-    //    come first, because they tell a list below code from an ordinary note.
-    // 3. We give each reference to the innermost list around it that has its number, because a
-    //    nested body can have a list of its own. A number behind code can be a plain remark,
-    //    so it counts only where a list has it.
+    // 2. We take each block with two or more items, numbered from 1, for a list. Every other
+    //    comment that starts with a number is a reference. Then we find the body that each list
+    //    explains. The references come first, because they tell a list below code from an
+    //    ordinary note.
+    // 3. We give each reference to the innermost list around it that reaches its number,
+    //    because a nested body can have a list of its own. A number behind code can be a plain
+    //    remark, so it counts only where there is such a list.
     // 4. We check each list with its references. That comes last, because a step is missing
     //    only when no reference is left for it.
 
