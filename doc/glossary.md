@@ -100,7 +100,8 @@ the merge order, and they are not repeated here.
   repository.
   - Example: the auditor.
 - **Task** (checks): the file that tells one reader what to check, with its input
-  beside it, which is a copy of the plan or of the diff.
+  beside it. The input is a copy of the plan or of the diff, and for a follow-up read
+  it is what changed since an earlier reader.
   - Example: `page-cursor-code-audit-task.md`. In the code of the server, a task is one
     of the async runtime.
 - **Answer** (checks): what a reader hands in for its task.
@@ -113,6 +114,19 @@ the merge order, and they are not repeated here.
   - Example: "5 of 21 findings open".
   - Not used: "row", which is a line of a table, and "diagnostic", which is what the
     linter reports.
+
+- **Initial reader** (checks): a reader of a check that has to run once for a plan or a
+  change. Together the initial readers read all of it.
+  - Example: the readers of the attack, of the two audits and of the cold reads.
+- **Follow-up read** (checks): a check whose reader gets only what changed since an
+  earlier reader.
+  - Example: the read of the repairs, after the findings of the initial readers are
+    closed.
+- **Branch point** (checks): the commit at which the branch of a work item left the
+  branches below it. The diff that a reader gets starts there.
+  - Example: the last commit of the work item below, where that one got no commit since.
+  - Not used: "fork point", which is the answer of one git command, and "base", which is
+    a branch.
 
 ## The code
 
