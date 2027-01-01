@@ -367,6 +367,13 @@ impl Scene {
     }
 }
 
+/// Says whether `text` names the reader worktree `worktree`.
+fn names_worktree(text: &str, worktree: &Path) -> bool {
+    // git prints a path with forward slashes, also on Windows. The name of the folder is
+    // the same in both forms, and no other folder of a test has it.
+    text.contains(worktree.file_name().unwrap().to_str().unwrap())
+}
+
 /// Returns the list of a task that names the instruction files `paths` and no other. The
 /// words around the list are those of the template `test/tasks/check.md`. With them, a
 /// task with one more file before or after these does not contain the text.
@@ -585,7 +592,7 @@ fn a_reader_gets_what_it_reads_for_as_long_as_it_reads() {
     let [warning] = warnings.as_slice() else {
         panic!("{warnings:?}");
     };
-    assert!(warning.contains(&first.display().to_string()), "{warning}");
+    assert!(names_worktree(warning, &first), "{warning}");
     assert!(scene.reader_worktrees().contains(&first));
 
     fs::remove_file(first.join("left.txt")).unwrap();
@@ -815,10 +822,7 @@ fn calls_for_one_file_wait_for_each_other() {
     assert_eq!(readers.len(), 2);
     for name in ["a-code-read-task.md", "a-code-read-2-task.md"] {
         let task = scene.read_check_file(name);
-        // git prints a path with forward slashes, also on Windows, so only the name of
-        // the folder is the same in both.
-        let named = |p: &PathBuf| task.contains(p.file_name().unwrap().to_str().unwrap());
-        assert!(readers.iter().any(named), "{task}");
+        assert!(readers.iter().any(|p| names_worktree(&task, p)), "{task}");
     }
 
     // The same holds for two answers to one task and the lock of its answer file.
