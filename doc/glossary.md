@@ -94,6 +94,13 @@ the merge order, and they are not repeated here.
 - **Reader** (checks): a subagent that reads a plan, a change or a part of a codebase
   and reports what it found, and that changes no file.
   - Example: the auditor.
+- **Task** (checks): the file that tells one reader what to check, with its input
+  beside it, which is a copy of the plan or of the diff.
+  - Example: `page-cursor-code-audit-task.md`. In the code of the server, a task is one
+    of the async runtime.
+- **Answer** (checks): what a reader hands in for its task.
+  - Example: a file with three findings, or with the line `no findings`.
+  - Not used: "reply", which is what the owner sends.
 - **Finding** (checks): what a reader reports in its answer.
   - Example: "5 of 21 findings open".
   - Not used: "row", which is a line of a table, and "diagnostic", which is what the

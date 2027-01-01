@@ -2,7 +2,8 @@
 
 The types of most of these templates are in `crates/katai/src/steps.rs` and
 `crates/katai/src/steps/format.rs`. The types of those in `subagents/` are in
-`crates/katai/src/subagents.rs`, and the types of those on the state of a pull
+`crates/katai/src/subagents.rs`, those of the texts in `tasks/` are in
+`crates/katai/src/checks.rs`, and the types of those on the state of a pull
 request are in `crates/katai/src/pull_request_lookup.rs`. The frame is the
 introduction to a run, above its first step. Below it stands
 `earlier-holder.md`, where a `start` takes the unit and another session held it

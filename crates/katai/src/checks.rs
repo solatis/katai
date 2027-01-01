@@ -1,12 +1,21 @@
-//! The checks that readers make of a plan or of a change: what a check is, and
-//! the list of those that katai has. A reader is a subagent that reads and
-//! changes no file of the repository (ADR-39).
+//! The checks that readers make of a plan or of a change: what a check is, the
+//! list of those that katai has, and the files of a task in the folder `checks/`
+//! of the unit. A reader is a subagent that reads and changes no file of the
+//! repository (ADR-39).
 
-use std::path::Path;
+use std::collections::BTreeSet;
+use std::iter;
+use std::path::{Path, PathBuf};
 
+use askama::Template;
+
+use crate::check_answers::{NO_FINDINGS_LINE, NOTES_HEADING};
 use crate::event::CommitId;
+use crate::files::{FileError, collect_file_paths, make_folder, parent_folder, write_atomic};
 use crate::settings::SubagentRole;
 use crate::slug::Slug;
+use crate::steps::format::{WORK_UNIT_OPTION, join_parts};
+use crate::steps::render_text;
 
 /// The kind of thing that a check reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,3 +59,205 @@ pub struct CheckDefinition {
 
 /// The checks that katai has.
 pub const CHECKS: &[CheckDefinition] = &[];
+
+/// The keys of the lines of a task's header, in their order.
+const UNIT_KEY: &str = "Unit: ";
+const WORK_ITEM_KEY: &str = "Work item: ";
+const CHECK_KEY: &str = "Check: ";
+const COMMIT_KEY: &str = "Commit: ";
+
+/// The lines at the top of a task file, by which `katai check submit-answer`
+/// knows what the answer belongs to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CheckTaskHeader {
+    pub work_unit_number: u32,
+    pub work_item: Slug,
+    pub check: Slug,
+    /// What the reader reads: the head of the branch, or for a plan the commit of
+    /// the unit's base branch.
+    pub commit: CommitId,
+}
+
+impl CheckTaskHeader {
+    /// Returns the header as the task file holds it.
+    fn to_text(&self) -> String {
+        format!(
+            "{UNIT_KEY}{}\n{WORK_ITEM_KEY}{}\n{CHECK_KEY}{}\n{COMMIT_KEY}{}",
+            self.work_unit_number,
+            self.work_item,
+            self.check,
+            self.commit.as_str()
+        )
+    }
+}
+
+/// Reads the header of a task file, or `None` where a line is missing or wrong.
+pub fn parse_check_task_header(text: &str) -> Option<CheckTaskHeader> {
+    // Only katai writes a task, so nobody needs to know which line is wrong.
+    let mut lines = text.lines();
+    let mut next_value = |key: &str| Some(lines.next()?.strip_prefix(key)?.to_owned());
+    Some(CheckTaskHeader {
+        work_unit_number: next_value(UNIT_KEY)?.parse().ok()?,
+        work_item: next_value(WORK_ITEM_KEY)?.try_into().ok()?,
+        check: next_value(CHECK_KEY)?.try_into().ok()?,
+        commit: next_value(COMMIT_KEY)?.try_into().ok()?,
+    })
+}
+
+/// The files of one task of a check, which have one stem:
+/// `page-cursor-code-audit-task.md`, `page-cursor-code-audit-input.diff` and
+/// `page-cursor-code-audit.md`. The input of a plan ends in `.md`. From the
+/// second task of the check on, the stem ends in `-2`, `-3` and so on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CheckTaskPaths {
+    /// What the reader is told to do.
+    pub task: PathBuf,
+    /// The copy of the plan or of the diff that the reader reads.
+    pub input: PathBuf,
+    /// Where the answer goes. The file is not there before the first answer.
+    pub answer: PathBuf,
+}
+
+/// Returns the files of the next task of `d` for `work_item` in the folder
+/// `checks`. The caller holds the lock of the work item, so that no other call
+/// gets the same ones.
+pub fn next_check_task_paths(
+    checks: &Path,
+    work_item: &Slug,
+    d: &CheckDefinition,
+) -> Result<CheckTaskPaths, FileError> {
+    let mut names = Vec::new();
+    collect_file_paths(checks, "", &mut names)?;
+    let input_extension = match d.target {
+        CheckTarget::Plan => "md",
+        CheckTarget::Change => "diff",
+    };
+    let first_stem = format!("{work_item}-{}", d.name);
+    let later_stems = (2_u32..).map(|n| format!("{first_stem}-{n}"));
+    let [task, input, answer] = iter::once(first_stem.clone())
+        .chain(later_stems)
+        .map(|stem| {
+            [
+                format!("{stem}-task.md"),
+                format!("{stem}-input.{input_extension}"),
+                format!("{stem}.md"),
+            ]
+        })
+        // Any of the three files makes a stem taken, because a call that broke
+        // off can leave the input alone.
+        .find(|files| !files.iter().any(|f| names.contains(f)))
+        .expect("a folder holds fewer files than there are numbers");
+    Ok(CheckTaskPaths {
+        task: checks.join(task),
+        input: checks.join(input),
+        answer: checks.join(answer),
+    })
+}
+
+/// The form of an answer.
+#[derive(Template)]
+#[template(path = "shared/tasks/answer-form.md")]
+struct AnswerFormTemplate {
+    no_findings: &'static str,
+    notes_heading: &'static str,
+}
+
+/// Returns the text that tells a reader which form its answer has.
+fn format_answer_form() -> String {
+    render_text(&AnswerFormTemplate {
+        no_findings: NO_FINDINGS_LINE,
+        notes_heading: NOTES_HEADING,
+    })
+}
+
+/// The last part of each task, which says how the reader hands in its answer.
+#[derive(Template)]
+#[template(path = "shared/tasks/answer.md")]
+struct AnswerTemplate<'a> {
+    form: &'a str,
+    command: &'a str,
+    no_findings: &'static str,
+}
+
+/// Returns the shell command that takes the answer to the task file `task`, as
+/// `katai check submit-answer --work-unit 41 /data/page-cursor-code-audit-task.md`.
+fn format_submit_answer_command(work_unit_number: u32, task: &Path) -> String {
+    let path = task.display().to_string();
+    let quoted = shlex::try_quote(&path).expect("the path of a file holds no NUL byte");
+    format!("katai check submit-answer --{WORK_UNIT_OPTION} {work_unit_number} {quoted}")
+}
+
+/// Returns the whole text of a task of `d`: the header, the text of the check,
+/// and the part on the answer with the full command for the task file `task`.
+pub fn compose_check_task(
+    header: &CheckTaskHeader,
+    d: &CheckDefinition,
+    c: &CheckTaskContext,
+    task: &Path,
+) -> String {
+    join_parts([
+        header.to_text(),
+        (d.task)(c),
+        render_text(&AnswerTemplate {
+            form: &format_answer_form(),
+            command: &format_submit_answer_command(header.work_unit_number, task),
+            no_findings: NO_FINDINGS_LINE,
+        }),
+    ])
+}
+
+/// Writes the text `input` and then the text `task` to the paths of `f`, and
+/// makes their folder where it is missing.
+pub fn write_check_task(f: &CheckTaskPaths, input: &str, task: &str) -> Result<(), FileError> {
+    make_folder(parent_folder(&f.task))?;
+    // The input comes first. A task without its input would send a reader to a
+    // file that is not there, and an input without a task is never read.
+    write_atomic(&f.input, input.as_bytes())?;
+    write_atomic(&f.task, task.as_bytes())
+}
+
+/// Returns each folder above the file `path`, as `a/` and `a/b/` for
+/// `a/b/c.rs`. For a folder that ends in `/` it returns that folder too.
+fn folders_in(path: &str) -> impl Iterator<Item = &str> {
+    path.match_indices('/').map(|(i, _)| &path[..=i])
+}
+
+/// Returns those of `tracked` that tell an agent how to work on `touched`, which
+/// are files and folders with a `/` at their end: those of the root first, then
+/// those of each folder on the way down.
+pub fn find_instruction_files(tracked: &[String], touched: &[String]) -> Vec<String> {
+    let tracked: BTreeSet<&str> = tracked.iter().map(String::as_str).collect();
+    // A folder sorts before the folders below it, because its path is the start
+    // of theirs.
+    let folders: BTreeSet<&str> = touched.iter().flat_map(|p| folders_in(p)).collect();
+    // Coding agents differ in which of the two names they read.
+    let of_root = ["AGENTS.md", "CLAUDE.md"].map(str::to_owned);
+    // The root's README is left out, because it is for the users of the
+    // repository and not for who changes it.
+    let of_folders = folders.into_iter().flat_map(|folder| {
+        ["AGENTS.md", "CLAUDE.md", "README.md"].map(|name| format!("{folder}{name}"))
+    });
+    of_root
+        .into_iter()
+        .chain(of_folders)
+        .filter(|path| tracked.contains(path.as_str()))
+        .collect()
+}
+
+/// Returns the files of `tracked` whose path stands in the plan `text`, and the
+/// folders of `tracked` whose path stands there with a `/` after it, each with
+/// that `/`.
+pub fn find_paths_named_in(text: &str, tracked: &[String]) -> Vec<String> {
+    let files = tracked.iter().map(String::as_str);
+    let folders = tracked.iter().flat_map(|p| folders_in(p));
+    let paths: BTreeSet<&str> = files.chain(folders).collect();
+    // `a/b.rs` is not named by `c/a/b.rs`, so a path counts only where no
+    // longer path can end with it.
+    let is_path_start =
+        |i: usize| !text[..i].ends_with(|c: char| c.is_alphanumeric() || matches!(c, '/' | '.'));
+    paths
+        .into_iter()
+        .filter(|path| text.match_indices(path).any(|(i, _)| is_path_start(i)))
+        .map(str::to_owned)
+        .collect()
+}

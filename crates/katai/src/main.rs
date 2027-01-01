@@ -16,6 +16,12 @@ mod artifacts;
     expect(dead_code, reason = "`katai check prepare` is not there yet")
 )]
 #[cfg_attr(test, allow(dead_code))]
+mod check_answers;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "`katai check prepare` is not there yet")
+)]
+#[cfg_attr(test, allow(dead_code))]
 mod checks;
 mod client;
 mod code_host;
