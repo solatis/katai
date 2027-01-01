@@ -41,6 +41,7 @@ mod tests;
 /// A rule that the linter checks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LintRule {
+    /// A line above the first heading of a plan, as `Base: master`, is missing or wrong.
     InvalidPlanHeader,
     /// A table of a plan is missing, in the wrong place, without a row or with other columns.
     InvalidPlanTables,
@@ -55,7 +56,7 @@ pub enum LintRule {
     DanglingIndexRow,
     /// A file, or a subfolder with an index of its own, has no row.
     MissingIndexRow,
-    /// The numbered list of the steps of a body has a gap.
+    /// A comment with a numbered list of the steps of a function's body has a gap in it.
     InvalidCommentStepList,
     /// The number of a step at a line has no words, names two steps, comes twice or out of
     /// order, or belongs to no list.
@@ -145,8 +146,8 @@ pub enum LintError {
     },
     /// The search for the worktree around a folder failed.
     RepositoryLocation(RepositoryLocationError),
-    /// The call names a folder outside every repository, so git cannot say which of its
-    /// files count, or it asks there for what changed.
+    /// Outside every repository the call names a folder, or asks for what changed. Only git
+    /// can say which files those are.
     NotARepository(NotARepository),
     /// The revision that a change is compared with names no commit.
     UnknownBase {
@@ -202,7 +203,8 @@ enum FileKind {
     Document,
     /// Source code, with how its language writes comments.
     Source(&'static CommentSyntax),
-    /// It looks like source code, and the linter does not know its language.
+    /// Every file that is none of the others. It can be source code in a language that the
+    /// linter does not know.
     UnknownSource,
     /// A file that has no steps, such as an image, a licence or a lock file.
     Other,
@@ -240,7 +242,7 @@ fn is_data(path: &Path, bytes: &[u8]) -> bool {
             .file_name()
             .is_some_and(|name| DATA_NAMES.contains(&&*name.to_string_lossy())),
     };
-    // No text has a zero byte, and nearly every image, archive and program has one.
+    // No text in UTF-8 has a zero byte, and nearly every image, archive and program has one.
     is_listed || bytes.contains(&0)
 }
 
@@ -264,7 +266,7 @@ struct RepositoryFiles {
     root: PathBuf,
     /// The files that git tracks or would add.
     files: BTreeSet<PathBuf>,
-    /// The folders that hold one of the files, at any depth, and the root.
+    /// The root, and each folder that holds one of `files` or of `other_folders`, at any depth.
     folders: BTreeSet<PathBuf>,
     /// The submodules, the links to a folder and the repositories inside this one. git does
     /// not say what is in them, so their files are not checked.
@@ -274,7 +276,7 @@ struct RepositoryFiles {
 impl RepositoryFiles {
     /// Returns whether a file or a folder is at `path`. Git decides, and not the disk, so an
     /// ignored file does not count, and neither does a name that differs in case from the
-    /// one that the file has. Such a link is dead for everybody but the author.
+    /// one that the file has. A link to such a path is dead for everybody but the author.
     fn has(&self, path: &Path) -> bool {
         [&self.files, &self.folders, &self.other_folders]
             .iter()
@@ -293,8 +295,8 @@ impl KnownRepositories<'_> {
     /// Returns the repository around `folder`, a full path, or `None` where there is none.
     /// Lists its files and keeps them where the run has not met it yet.
     fn load_around(&mut self, folder: &Path) -> Result<Option<&RepositoryFiles>, LintError> {
-        // A folder of a known repository needs no run of git. A repository inside another
-        // one is in no list of the outer one.
+        // A folder of a known repository needs no run of git. A repository inside another one
+        // is not among the `folders` of the outer one.
         let position = self
             .repositories
             .iter()
@@ -404,7 +406,8 @@ fn read_existing_link_targets(
     Ok(existing)
 }
 
-/// What changed in a repository since a commit. Each path is a full one.
+/// What changed in a repository since a commit. Each path is a full one. Below, a change is
+/// answerable for a diagnostic that it can have caused, and only those are reported.
 struct Change {
     root: PathBuf,
     since: CommitId,
@@ -462,7 +465,8 @@ fn read_change(
             }
         }
     }
-    // A submodule, or a link to a folder, can have changed too, and it is no file to read.
+    // A submodule, or a link to a folder, can have changed too, and it is no file to read. It
+    // stays in `moved_paths`, because an index can have a row for it.
     files.retain(|file, _| repository.files.contains(file));
     Ok(Change {
         root: root.clone(),
@@ -504,8 +508,9 @@ fn select_changed_folder_index_diagnostics(
     instruction_files: &BTreeSet<String>,
     c: &Change,
 ) -> Vec<LintDiagnostic> {
-    // The folders below `folder` whose index the change can have made or taken away. Then one
-    // row for such a folder takes the place of the rows of its files, or the other way round.
+    // The folders below `folder` in which an instruction file changed. The folder can have
+    // gained its index by that, and then needs one row in place of a row for each file. Or it
+    // lost the index, and then each file needs a row.
     let reindexed: Vec<&Path> = c
         .files
         .keys()
@@ -521,6 +526,7 @@ fn select_changed_folder_index_diagnostics(
     all.into_iter()
         .filter(|d| {
             let path = folder.join(&d.path);
+            // An index that changed is checked whole.
             c.files.contains_key(&d.diagnostic.file)
                 // A folder comes to need a row, or loses it, by the files in it.
                 || c.moved_paths.iter().any(|moved| moved.starts_with(&path))
@@ -550,6 +556,7 @@ fn check_source(
 ) -> Result<Vec<LintDiagnostic>, LintError> {
     let all = check_comments(file, s, text);
     let earlier = change.and_then(|c| Some((c, c.files.get(file)?.as_ref()?)));
+    // Without a diagnostic there is nothing to leave out, and git need not run.
     let Some((c, old_file)) = earlier.filter(|_| !all.is_empty()) else {
         return Ok(all.into_iter().map(|d| d.diagnostic).collect());
     };
@@ -615,8 +622,8 @@ fn list_instruction_file_names(repository: &RepositoryFiles) -> BTreeSet<String>
         .collect()
 }
 
-/// Reads the index of each folder of `repository` that has one, by the folder, as the file of
-/// the index and its table. Where a folder has two, the first by name counts. The root and the
+/// Reads the indexes of `repository`. Returns for each folder that has one the file of the
+/// index and its table. Where a folder has two, the first by name counts. The root and the
 /// documentation folder are left out, because their instruction files are no indexes.
 fn read_folder_indexes(
     repository: &RepositoryFiles,
@@ -694,8 +701,8 @@ pub fn lint(git: &Git, folder: &Path, input: &LintInput) -> Result<LintReport, L
     //    each file is checked once. For a base these are the files that changed. A file that
     //    the change took away is among them, because its row in an index has to go.
     // 2. We check each file that is there by its kind. Of a source file that changed, the
-    //    whole text is checked and then what the change did not cause is left out, because a
-    //    wrong number shows only beside the whole list.
+    //    whole text is checked and then what the change did not cause is left out, because the
+    //    number of a step is wrong only beside the other numbers of its list.
     // 3. We check each index that covers one of the files, also where the index itself was not
     //    named or did not change. A file without a row is a fault of the index, and whoever
     //    adds the file has to see it.
@@ -726,6 +733,7 @@ pub fn lint(git: &Git, folder: &Path, input: &LintInput) -> Result<LintReport, L
     let mut diagnostics = Vec::new();
     let mut unchecked_files = Vec::new();
     for file in &files {
+        // The change took it away, or it is no file to read.
         if change.is_some_and(|c| !c.files.contains_key(file)) {
             continue;
         }
@@ -736,6 +744,8 @@ pub fn lint(git: &Git, folder: &Path, input: &LintInput) -> Result<LintReport, L
     }
 
     // 3. check the indexes
+    // By now each repository with one of the files is known. A plan that the call names
+    // brings in none.
     for repository in &known.repositories {
         diagnostics.extend(check_folder_indexes(repository, &files, change)?);
     }
