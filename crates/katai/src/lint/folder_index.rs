@@ -32,6 +32,7 @@ fn folders_above(path: &str) -> impl Iterator<Item = &str> {
 /// count.
 fn holds_only_tests(folder: &str, files: &[String], instruction_files: &BTreeSet<String>) -> bool {
     let has_tested_file = files.iter().any(|file| {
+        // In `log.d/a` the part behind the period is no ending.
         file.rsplit_once('.')
             .is_some_and(|(stem, ending)| stem == folder && !ending.contains('/'))
     });
@@ -92,10 +93,9 @@ pub fn check_folder_index(
     // We make the list of the paths that need a row and compare it with the rows.
     //
     // 1. We read the paths that the rows name.
-    // 2. We list what needs a row: each file of the folder but its instruction files, each
-    //    subfolder with an index, and each file of a subfolder without one, by its path. A
-    //    subfolder needs none where it has an index and holds only the tests of a file beside
-    //    it.
+    // 2. We list what needs a row. A subfolder with an index needs one for all that is below
+    //    it, and none where it holds only the tests of a file beside it. Every other file needs
+    //    one by its path, but the instruction files of the folder itself need none.
     // 3. We report each row that names nothing. A row for a folder that needs none, such as
     //    one of tests, is allowed.
     // 4. We report each path without a row, at the end of the table.
@@ -132,6 +132,7 @@ pub fn check_folder_index(
         });
 
     // 4. report the paths without a row
+    // A row can name a folder without the slash at its end.
     let named: BTreeSet<&str> = rows.iter().map(|(_, p)| p.trim_end_matches('/')).collect();
     let end = table.rows.last().map_or(table.line, |row| row.line);
     let missing = needed
