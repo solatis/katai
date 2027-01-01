@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::error::Error;
+use std::fmt;
 use std::path::Path;
 
 use jiff::Timestamp;
@@ -17,9 +18,12 @@ use crate::command_context::{
     CommandContext, CommandInput, find_work_unit_base_branch, load_command_context,
 };
 use crate::files::{WorkUnitKey, canonical_or_given, repository_folder_name, worktrees_folder};
-use crate::git_queries::{Worktree, list_worktrees};
+use crate::git_queries::{
+    Worktree, compose_fetch_arguments, find_commit, find_local_branch_commit,
+    find_origin_branch_commit, list_worktrees, local_branch_reference,
+};
 use crate::merge_order::compute_merge_order;
-use crate::programs::{Gh, Git, escape_control_characters};
+use crate::programs::{Gh, Git, ProgramExecutionError, escape_control_characters};
 use crate::pull_request_lookup::{CiSettings, read_pull_request_from_host};
 use crate::repository_state::{BranchName, PullRequest};
 use crate::server::WorkUnitRequestQuery;
@@ -233,4 +237,135 @@ pub fn list_work_items(
         read_pull_request,
     )?;
     Ok(read_and_format_list(&cx.git, &input, now)?)
+}
+
+/// Why `katai work-item start` failed.
+#[derive(Debug)]
+pub enum WorkItemCommandError {
+    /// git could not fetch the unit's base branch `base`.
+    FetchFailed {
+        base: BranchName,
+        source: Box<ProgramExecutionError>,
+    },
+    /// What a function that the command called returned, such as the error of a plan that
+    /// cannot be read.
+    Other(Box<dyn Error>),
+}
+
+impl fmt::Display for WorkItemCommandError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::FetchFailed { base, source } => {
+                write!(f, "git did not fetch `{base}`: {}", source.reason())
+            }
+            Self::Other(e) => e.fmt(f),
+        }
+    }
+}
+
+impl Error for WorkItemCommandError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::FetchFailed { source, .. } => Some(&**source),
+            Self::Other(e) => Some(&**e),
+        }
+    }
+}
+
+/// Wraps `e`, which a function that the command called returned.
+fn wrap_other(e: impl Into<Box<dyn Error>>) -> WorkItemCommandError {
+    WorkItemCommandError::Other(e.into())
+}
+
+/// The exit status by which `git ls-remote --exit-code` says that the remote has no such branch.
+const NO_SUCH_REMOTE_BRANCH: i32 = 2;
+
+/// Fetches `base`, the base branch of a unit, from `origin`. Where the repository has no
+/// `origin`, or `origin` no such branch, there is nothing to fetch. `report_wait` gets the
+/// line on the wait before git starts.
+#[expect(dead_code, reason = "Temporary: `katai work-item start` will call it")]
+fn fetch_unit_base(
+    git: &Git,
+    main_worktree: &Path,
+    base: &BranchName,
+    report_wait: impl Fn(&str),
+) -> Result<(), WorkItemCommandError> {
+    let remotes = git
+        .read_text(main_worktree, &["remote"])
+        .map_err(wrap_other)?;
+    if !remotes.lines().any(|name| name == "origin") {
+        return Ok(());
+    }
+    let find_commit_of_origin =
+        || find_origin_branch_commit(git, main_worktree, base).map_err(wrap_other);
+    let before = find_commit_of_origin()?;
+    report_wait(&format!(
+        "git fetches `{base}` from `origin`. It may need the owner's key, such as the touch of a security key."
+    ));
+    let arguments = compose_fetch_arguments(base);
+    let Err(source) = git.run(main_worktree, &arguments.each_ref().map(String::as_str)) else {
+        return Ok(());
+    };
+    // Of two fetches at the same moment git lets one move the branch, and the other one fails.
+    // Work items that are started side by side do this whenever somebody pushed to the base.
+    if find_commit_of_origin()? != before {
+        return Ok(());
+    }
+    // git gives the same exit status for a branch that is missing and for a remote that does
+    // not answer. Only this command tells the two apart.
+    let ask = [
+        "ls-remote",
+        "--exit-code",
+        "origin",
+        &local_branch_reference(base),
+    ];
+    match git.run(main_worktree, &ask) {
+        Err(ProgramExecutionError::UnsuccessfulExit { status, .. })
+            if status.code() == Some(NO_SUCH_REMOTE_BRANCH) =>
+        {
+            Ok(())
+        }
+        _ => Err(WorkItemCommandError::FetchFailed {
+            base: base.clone(),
+            source: Box::new(source),
+        }),
+    }
+}
+
+/// Makes a worktree at `path` that has `branch` checked out. Where `start` is given, git first
+/// cuts the branch there, and the caller knows that the branch does not exist. A failure
+/// leaves neither a worktree nor a new branch.
+#[expect(dead_code, reason = "Temporary: `katai work-item start` will call it")]
+fn make_worktree(
+    git: &Git,
+    main_worktree: &Path,
+    path: &Path,
+    branch: &BranchName,
+    start: Option<&str>,
+) -> Result<(), ProgramExecutionError> {
+    let (path, name) = (path.display().to_string(), branch.to_string());
+    // git refuses a path whose folder somebody removed by hand, because it still lists a
+    // worktree there. With `--force` it makes the worktree, and it still refuses a folder that
+    // is there and is not empty.
+    let add = ["worktree", "add", "--quiet", "--force"];
+    let arguments = match start {
+        // Without `--no-track` a branch that is cut from `origin/main` has that one as its
+        // upstream, and a plain `git push` then aims at the base.
+        Some(start) => [&add[..], &["--no-track", "-b", &name, &path, start]].concat(),
+        None => [&add[..], &[&path, &name]].concat(),
+    };
+    let Err(e) = git.run(main_worktree, &arguments) else {
+        return Ok(());
+    };
+    // git makes the branch before the worktree, and leaves it behind where the worktree fails.
+    // A branch that is not at its start was made by somebody else in between.
+    if let Some(start) = start
+        && let Ok(Some(commit)) = find_local_branch_commit(git, main_worktree, branch)
+        && let Ok(Some(start)) = find_commit(git, main_worktree, start)
+        && commit == start
+    {
+        // Where git keeps the branch, it is at its start, and the next call uses it as it is.
+        let _ = git.run(main_worktree, &["branch", "--quiet", "-D", &name]);
+    }
+    Err(e)
 }
