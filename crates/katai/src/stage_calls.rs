@@ -566,8 +566,10 @@ fn step_context<'a, T: StageDefinition>(
 ) -> StepContext<'a> {
     // Which checks pass comes from `repo_state` and not from the call. A session can
     // make the same call again, and its text then names the same stage as before.
-    // Without a state no work item counts as one whose checks pass, so a unit that is
-    // built and reviewed is said to wait for the build until its lessons are recorded.
+    // Without a state katai does not know that any check passes. A unit whose work items
+    // are all reviewed then counts as one with failed checks, which the build repairs.
+    // Once its lessons are recorded, the checks no longer matter for this, as
+    // `current_stage` says.
     let with_passing_checks =
         repo_state.map_or_else(BTreeSet::new, find_work_items_with_passing_checks);
     StepContext {
