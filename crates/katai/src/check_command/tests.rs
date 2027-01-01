@@ -139,6 +139,9 @@ fn write_file(folder: &Path, path: &str, text: &str) {
 fn make_scene_repository(git: &Git, folder: &Path) -> (PathBuf, PathBuf, CommitId) {
     let (main, worktree) = (folder.join("feed"), folder.join("feed-a"));
     make_repository(git, &main);
+    // git for Windows otherwise writes other line ends into a worktree than the ones
+    // that were committed, and the tests compare the texts of files.
+    run_git(git, &main, &["config", "core.autocrlf", "false"]);
     run_git(git, &main, &["branch", "-M", "main"]);
     run_git(git, &main, &["init", "-q", "--bare", "../origin.git"]);
     run_git(git, &main, &["remote", "add", "origin", "../origin.git"]);
@@ -183,17 +186,24 @@ fn make_scene_repository(git: &Git, folder: &Path) -> (PathBuf, PathBuf, CommitI
     (main, worktree, base)
 }
 
+/// Makes a link to `folder` at `link` and returns the path of the link.
+#[cfg(unix)]
+fn link_folder(folder: &Path, link: PathBuf) -> PathBuf {
+    std::os::unix::fs::symlink(folder, &link).unwrap();
+    link
+}
+
+/// Returns `folder` itself, because Windows lets only some accounts make a link.
+#[cfg(not(unix))]
+fn link_folder(folder: &Path, _link: PathBuf) -> PathBuf {
+    folder.to_path_buf()
+}
+
 /// Returns the paths of katai for the home `home`, reached through a link in `folder`
 /// where a test may make one.
 fn link_home(home: &Path, folder: &Path) -> KataiPaths {
-    let link = folder.join("home");
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(home, &link).unwrap();
-    // Windows lets only some accounts make a link.
-    #[cfg(not(unix))]
-    let link = home.to_path_buf();
     let overrides: PathOverrides = path_overrides_from_options_and_variables(RawPathOverrides {
-        home: Some(link),
+        home: Some(link_folder(home, folder.join("home"))),
         owner_settings_file: None,
     })
     .unwrap();
@@ -805,7 +815,9 @@ fn calls_for_one_file_wait_for_each_other() {
     assert_eq!(readers.len(), 2);
     for name in ["a-code-read-task.md", "a-code-read-2-task.md"] {
         let task = scene.read_check_file(name);
-        let named = |p: &PathBuf| task.contains(&p.display().to_string());
+        // git prints a path with forward slashes, also on Windows, so only the name of
+        // the folder is the same in both.
+        let named = |p: &PathBuf| task.contains(p.file_name().unwrap().to_str().unwrap());
         assert!(readers.iter().any(named), "{task}");
     }
 
