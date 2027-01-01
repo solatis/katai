@@ -116,7 +116,7 @@ fn a_required_setting() -> impl Strategy<Value = RequiredAgentSetting> {
     let git_folder = resolved_path_of("/store/feed/.git");
     let settings: Vec<_> = CodingAgent::ALL
         .iter()
-        .flat_map(|a| a.required_settings(&data_folder, Some(&git_folder)))
+        .flat_map(|a| a.required_settings(&data_folder, "/skills/standards", Some(&git_folder)))
         .collect();
     select(settings)
 }

@@ -257,12 +257,14 @@ impl CodingAgent {
         }
     }
 
-    /// Returns what katai needs in the settings of the agent. `common_git_folder` is
-    /// that of the repository around the current folder, where there is one. An agent
-    /// that does not keep it read-only needs no setting for it.
+    /// Returns what katai needs in the settings of the agent. `standards_folder` is the one
+    /// that `find_standards_folder` returns for the agent. `common_git_folder` is that of
+    /// the repository around the current folder, where there is one. An agent that does not
+    /// keep it read-only needs no setting for it.
     pub fn required_settings(
         self,
         data_folder: &ResolvedPath,
+        standards_folder: &str,
         common_git_folder: Option<&ResolvedPath>,
     ) -> Vec<RequiredAgentSetting> {
         let data_folder = data_folder.as_str().to_owned();
@@ -289,7 +291,23 @@ impl CodingAgent {
                     },
                     needs_consent: true,
                 },
+                // The task of a check names the rule files by their paths. Without this
+                // setting Claude Code asks the owner before its first read of one, and
+                // refuses the read where nobody can answer.
+                RequiredAgentSetting {
+                    reason: "Lets Claude Code read the standards of katai, which lie outside your \
+                             repositories."
+                        .to_owned(),
+                    setting: AgentSetting::JsonListEntry {
+                        section: "permissions".to_owned(),
+                        list: "additionalDirectories".to_owned(),
+                        entry: standards_folder.to_owned(),
+                    },
+                    needs_consent: true,
+                },
             ],
+            // The sandbox of Codex lets a session read every file, so the standards need no
+            // setting there.
             Self::Codex => {
                 let writable_root = |entry| AgentSetting::TomlListEntry {
                     section: "sandbox_workspace_write".to_owned(),

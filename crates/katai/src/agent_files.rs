@@ -12,7 +12,8 @@ use yaml_edit::Scalar;
 use crate::adapter::{AgentFolders, CodingAgent, SubagentDefinition};
 use crate::event::Sha256Hex;
 use crate::files::{
-    FileError, PathOverrides, UserBaseFolders, canonicalize_parent, filter_non_empty, make_absolute,
+    FileError, PathOverrides, UserBaseFolders, canonicalize_existing_prefix, canonicalize_parent,
+    filter_non_empty, make_absolute, to_slash,
 };
 use crate::settings::parse_strict_yaml;
 
@@ -141,6 +142,15 @@ pub fn read_agent_folders(
 ) -> Result<AgentFolders, FileError> {
     let variable = env::var_os(a.config_folder_variable()).map(PathBuf::from);
     choose_agent_folders(a, o, variable, base_folders)
+}
+
+/// Returns the folder that holds the rule files of the standards in the agent `a`, as
+/// `/home/ada/.claude/skills/katai-standards`. Nothing need exist there. Links are followed,
+/// so the setting that lets the agent read the folder and a task that names a file in it
+/// have the same path. Fails as `canonicalize_existing_prefix` and `to_slash` do.
+pub fn find_standards_folder(a: CodingAgent, f: &AgentFolders) -> Result<String, FileError> {
+    let folder = a.skills_folder(f).join("katai-standards");
+    to_slash(&canonicalize_existing_prefix(&folder)?)
 }
 
 /// Returns the files of the skills that the agent `a` gets.
