@@ -454,8 +454,9 @@ fn find_inclusion(
     // 3. find where its commits start
     let start = find_branch_point(git, folder, s, other, &to)?;
     Ok(match start {
-        // The start is `to` itself where the other one lies on a work item that the lines
-        // `Base:` do not put below it, and `to` is a commit of that one.
+        // The start is `to` itself where `to` is the last commit of a third work item that
+        // the lines `Base:` do not put below the other one. The commit is not the other
+        // one's then.
         Some((from, _)) if from.commit != to => WorkItemInclusion::InBranch {
             from: from.commit,
             to,
@@ -540,6 +541,8 @@ fn find_commit_range(
     }
     // The branch that was asked about does not show its commits, so its own branch does: they
     // are those that the unit's base has not. After a merge by squash these are all of them.
+    // Where its branch still lies on commits of another work item that the base has not, the
+    // range holds those too.
     let Some(header) = s.plan_headers.get(slug) else {
         return Ok(None);
     };
@@ -705,7 +708,8 @@ pub fn list_files_changed_below(
     new: &[OtherWorkItem],
 ) -> Result<Option<BTreeSet<String>>, GitQueryError> {
     let mut files = BTreeSet::new();
-    // The earlier reader had the code of such a work item already, and it did not change.
+    // A work item that was merged at the earlier reading is left out of `new`, because the
+    // earlier reader had its code already, and the code did not change.
     let was_merged =
         |slug: &Slug| find_inclusion_of(old, slug) == Some(&WorkItemInclusion::MergedIntoUnitBase);
     let sides = old
