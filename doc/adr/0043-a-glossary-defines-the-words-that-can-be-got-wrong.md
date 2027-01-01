@@ -13,8 +13,9 @@ standard terms.
 
 ## Decision
 
-- **`doc/glossary.md` defines the words of katai**, each once. A document that
-  uses such a word links to it and does not define the word again.
+- **`doc/glossary.md` defines the words of katai**, each once. No other document
+  defines such a word again. One whose reader needs the meaning links to the
+  glossary.
 - **A word goes in where two things hold** (owner, 2027-01-01: "Words that can be
   got wrong"). Someone who knows the field could get it wrong, because katai means
   something narrower or picked it among several words that fit. And it is used in
