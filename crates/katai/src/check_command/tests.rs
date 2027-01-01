@@ -1535,6 +1535,13 @@ const FOLLOW_UP_INPUT_ROWS: &[TriggerRow] = &[
             let input = s.read_follow_up_input("follow-up-read");
             assert_eq!(input.matches("### Commit").count(), 1, "{input}");
             assert!(input.contains(" one\n+five\n TWO\n"), "{input}");
+
+            // The repair makes the edit of a commit that its reader read at another place.
+            s.answer(&["follow-up-read"], "1. One.\n");
+            let repair = s.commit("more.rs", "one\nfive\nTWO\nfive\nthree\nfour\nfive\n");
+            let closing_line = format!("1: fixed {}", repair.abbreviated());
+            s.close("follow-up-read", &closing_line);
+            s.expect_nothing_to_follow_up("follow-up-read", Some("follow-up-read"));
         },
     },
     TriggerRow {

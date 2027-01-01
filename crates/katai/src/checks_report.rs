@@ -480,11 +480,19 @@ pub fn read_unread_changes(
     let mut known = list_commits_at_reading(git, folder, earlier)?;
     // The repairs of the findings of a follow-up read count as known. Otherwise each such
     // read would make the next one have to run, and the checks would never end.
-    let mut repairs = list_repairs_of_follow_up_reads(git, folder, &tasks, definitions)?;
-    // A later follow-up read can have read a repair of an earlier one. Such a repair stands
-    // in `known` already, and a second time it would hide a new commit with the same lines.
+    let (of_earlier, of_others): (Vec<&CheckTask>, Vec<&CheckTask>) =
+        tasks.iter().partition(|t| t.path == earlier.path);
+    // The reader of `earlier` can have read a repair of another follow-up read. Such a
+    // repair stands in `known` already, and a second time it would hide a new commit with
+    // the same lines.
+    let mut repairs = list_repairs_of_follow_up_reads(git, folder, &of_others, definitions)?;
     let not_known = select_unmatched_commits(&repairs, &known);
     repairs.retain(|r| not_known.contains(&r.commit));
+    known.extend(repairs);
+    // The repairs of its own findings came after it. One of them can make the same edit as
+    // a commit that it read, at another place, so only the id says whether it is known.
+    let mut repairs = list_repairs_of_follow_up_reads(git, folder, &of_earlier, definitions)?;
+    repairs.retain(|r| known.iter().all(|k| k.commit != r.commit));
     known.extend(repairs);
     Ok(Some(UnreadChanges {
         earlier: earlier.clone(),
