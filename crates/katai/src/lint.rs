@@ -120,7 +120,9 @@ pub enum LintInput {
     /// Files and folders, which are relative to the folder of the call or absolute.
     Paths(Vec<PathBuf>),
     /// A revision, such as a branch. The files on the disk are compared with the commit at
-    /// which the present branch left it, so what others changed there since does not count.
+    /// which the present branch left it, so what others changed there since does not count. A
+    /// link from a document that did not change is not checked, also where the change took away
+    /// the file or the heading to which it leads.
     DiffBase(String),
 }
 
@@ -348,7 +350,8 @@ fn list_named_files(
     if path.is_file() {
         let file = PathBuf::from(canonicalize_parent(path).map_err(LintError::File)?);
         // The check of a plan reads nothing but the plan. Its folder lies below the home
-        // folder, which can be a repository itself, and to list that one takes minutes.
+        // folder, which can be a repository itself, and to list that one can take more than a
+        // minute.
         if !is_plan_path(&file) {
             known.load_around(parent_folder(&file))?;
         }
@@ -651,7 +654,7 @@ fn read_folder_indexes(
 }
 
 /// Checks each index of `repository` that stands in a folder above one of `files`. That is not
-/// only the nearest one: a first index in a subfolder asks for a row in the next index above.
+/// only the nearest one. A first index in a subfolder asks for a row in the next index above.
 /// Where there is a `change`, only what it is answerable for is returned.
 fn check_folder_indexes(
     repository: &RepositoryFiles,
