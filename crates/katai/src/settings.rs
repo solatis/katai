@@ -376,8 +376,8 @@ impl ParseError {
                 "`{key}` holds `{}`, and katai expects {expected}",
                 escape_control_characters(found)
             ),
-            // The line is the start of a section or the heading below a
-            // plan's header, so the text names neither.
+            // The line can be the start of a section, a heading below a plan's header or the
+            // one after the last line, so the text names none of them.
             Self::MissingKey { key, .. } => format!("the key `{key}` is missing here"),
             Self::MalformedLine { text, .. } => format!(
                 "katai expects a key, a colon and a value, and the line is `{}`",
