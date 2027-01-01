@@ -20,6 +20,7 @@ use crate::git_queries::{
     read_commit_text, read_diff, read_diff_of_files, read_file_at_commit, read_range_diff,
     search_lines_at_commit,
 };
+use crate::lint::markdown::{MarkdownBlock, parse_markdown_blocks};
 use crate::programs::{Git, GitQueryError};
 use crate::steps::format::join_parts;
 
@@ -345,33 +346,22 @@ fn read_definitions(
 /// The heading of the part of a review that explains how the change works.
 const HOW_IT_WORKS: &str = "How it works";
 
-/// Returns the level of the heading `line` and its text, or `None` for any other line.
-fn parse_heading(line: &str) -> Option<(usize, &str)> {
-    let text = line.trim_start_matches('#');
-    let level = line.len() - text.len();
-    (level > 0 && text.starts_with(' ')).then(|| (level, text.trim()))
-}
-
 /// Returns the part "How it works" of the review `text`, without its heading, or `None`
 /// where the review has no such part.
 fn find_how_it_works(text: &str) -> Option<String> {
-    // A line of a sample can look like a heading, as a comment of a shell script does.
-    let headings: Vec<_> = list_unfenced_lines(text)
-        .lines
+    let mut headings = parse_markdown_blocks(text)
         .into_iter()
-        .filter_map(|(number, line)| Some((number, parse_heading(line)?)))
-        .collect();
-    let start = headings
-        .iter()
-        .position(|(_, (_, heading))| *heading == HOW_IT_WORKS)?;
-    let (first, (level, _)) = headings[start];
-    let end = headings[start + 1..]
-        .iter()
-        .find(|(_, (next_level, _))| *next_level <= level)
-        .map_or(usize::MAX, |(number, _)| number - 1);
-    // The numbers count from 1. So `first` lines, up to the heading itself, are left out, and
-    // `end` is the number of the line before the next heading.
-    let lines: Vec<&str> = text.lines().take(end).skip(first).collect();
+        .filter_map(|block| match block {
+            MarkdownBlock::Heading(h) => Some(h),
+            MarkdownBlock::Table(_) | MarkdownBlock::Paragraph(_) => None,
+        });
+    let first = headings.find(|h| h.text == HOW_IT_WORKS)?;
+    let end = headings
+        .find(|h| h.level <= first.level)
+        .map_or(usize::MAX, |next| next.line - 1);
+    // The numbers count from 1. So `first.line` lines, up to the heading itself, are left out,
+    // and `end` is the number of the line before the next heading.
+    let lines: Vec<&str> = text.lines().take(end).skip(first.line).collect();
     Some(lines.join("\n").trim().to_owned())
 }
 

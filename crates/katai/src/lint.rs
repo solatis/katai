@@ -32,7 +32,7 @@ use crate::repository_location::{
 mod comments;
 mod document;
 mod folder_index;
-mod markdown;
+pub mod markdown;
 mod plan;
 mod source_scanner;
 #[cfg(test)]
