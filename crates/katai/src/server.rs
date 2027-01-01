@@ -867,9 +867,9 @@ async fn report_work_item_activity(
     // The server takes the time, so that the times of all events of a log come
     // from one clock.
     let origin = build_command_origin(Some(session), r.working_folder, Timestamp::now()).await?;
-    // The main worktree is taken as text. A path that names no recorded
-    // repository names no unit either, and the request is then refused before it
-    // writes.
+    // The path of the main worktree is not looked up on the disk, because it only
+    // has to match that of a recorded repository. Where it matches none, it names no
+    // unit either, and the request is refused before it writes.
     record_work_item_activity(
         &store,
         r.main_worktree,
