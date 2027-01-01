@@ -506,7 +506,7 @@ pub fn check_comments(file: &Path, s: &CommentSyntax, text: &str) -> Vec<Comment
             .iter()
             .enumerate()
             .filter(|(_, list)| list.encloses(r) && list.reaches(r.number))
-            .max_by_key(|(i, list)| (list.indent, *i));
+            .max_by_key(|(_, list)| list.indent);
         if let Some((i, _)) = innermost {
             references_of_lists[i].push(r);
         } else if !r.is_behind_code {

@@ -488,9 +488,8 @@ pub fn read_changed_lines(
         };
         // Where a hunk adds nothing, git names the line above it.
         let at = if added == 0 { start + 1 } else { start };
-        // The lines of the hunk are taken by their count, because a line of the file can look
-        // like a head.
-        let gone = lines.by_ref().filter(|l| l.starts_with('-')).take(removed);
+        // A hunk lists the lines that it takes out first, each behind a `-`.
+        let gone = lines.by_ref().take(removed);
         changed
             .removed
             .extend(gone.map(|l| (at, l[1..].to_owned())));

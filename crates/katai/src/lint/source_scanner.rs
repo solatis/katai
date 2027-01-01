@@ -554,7 +554,7 @@ fn open_string(s: &StringSyntax, in_front: &str, rest: &str) -> Option<(usize, O
         StringSyntax::Heredoc => {
             // `<<<` is a string on the same line.
             let after = rest.strip_prefix("<<").filter(|a| !a.starts_with('<'))?;
-            let after = after.strip_prefix(['-', '~']).unwrap_or(after).trim_start();
+            let after = after.strip_prefix('-').unwrap_or(after).trim_start();
             let tag = after.trim_start_matches(['\'', '"', '\\']);
             let end = tag
                 .find(|c: char| !is_identifier_char(c))
