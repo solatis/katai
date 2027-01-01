@@ -1031,13 +1031,9 @@ fn lines_of_a_unit() -> [(Event, &'static str, &'static str); 5] {
 /// step, each with the name of its kind and the object under `data`, both written
 /// out by hand. A push is there with counts of findings and without.
 fn lines_of_what_happened_to_a_work_item() -> [(Event, &'static str, &'static str); 5] {
-    // Neither a `CommitId` nor a `CheckFindingCounts` can be made from its parts
-    // outside its module, so both are read as a line is.
-    let commit: CommitId =
-        serde_json::from_value("9e01d4a0c1b2d3e4f5061728394a5b6c7d8e9f00".into()).unwrap();
-    let counts = |total: u32, open: u32| -> CheckFindingCounts {
-        serde_json::from_value(serde_json::json!({"total": total, "open": open})).unwrap()
-    };
+    let commit = CommitId::try_from("9e01d4a0c1b2d3e4f5061728394a5b6c7d8e9f00".to_owned()).unwrap();
+    let counts =
+        |total: u32, open: u32| CheckFindingCounts::from_open_and_closed(open, total - open);
     let pushed = |findings| WorkItemActivity::Pushed {
         commit: commit.clone(),
         findings,

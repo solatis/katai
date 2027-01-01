@@ -591,8 +591,12 @@ pub fn prepare_checks(
 
     // 7. remove the old reader worktrees
     if let Some(present) = reader_worktree.as_deref() {
-        let kept = remove_old_reader_worktrees(&cx, present, &c.work_item, &tasks);
-        warnings.extend(kept);
+        warnings.extend(remove_old_reader_worktrees(
+            &cx,
+            present,
+            &c.work_item,
+            &tasks,
+        ));
     }
 
     // 8. return the text
