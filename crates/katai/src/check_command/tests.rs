@@ -203,8 +203,7 @@ fn link_home(home: &Path, folder: &Path) -> KataiPaths {
 fn make_scene() -> Scene {
     // We make the repository, then the unit, then the server, and write the plans last.
     // No command of these tests makes a unit, so the unit's events are written through
-    // an event store of the test. That store closes before the server starts, because
-    // the server reads every log at its start and is the only one that writes them.
+    // an event store of the test.
 
     let git = Git::find().unwrap();
     let folder = TempDir::new().unwrap();
@@ -235,6 +234,8 @@ fn make_scene() -> Scene {
     // The session `s1` holds the unit from here on, and the calls of the tests name it.
     let made = make_unit_at_step(&store, &main_worktree, &unit, "s1", a_time(), work_items);
     rt.block_on(made);
+    // The store closes before the server starts, because the server reads every log at
+    // its start and is then the only one that writes them.
     rt.block_on(join_all_tasks(store.close()));
 
     let (serving, _) = serve_on(&paths);
