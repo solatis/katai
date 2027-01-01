@@ -321,6 +321,16 @@ pub fn find_earlier_plan_reading<'a>(
     find_earliest_initial_reading(&tasks, definitions, CheckTarget::Plan)
 }
 
+/// Says whether the reader of the task `t` reads what changed in a change since an earlier
+/// reading.
+fn is_follow_up_read_of_change(t: &CheckTask, definitions: &[CheckDefinition]) -> bool {
+    definitions.iter().any(|d| {
+        d.name == t.header.check.as_str()
+            && d.target == CheckTarget::Change
+            && d.is_follow_up_read()
+    })
+}
+
 /// Returns the task from whose commit a follow-up read of a change goes on, or `None` where
 /// nobody has read the change: the last follow-up read or what `find_earliest_initial_reading`
 /// returns, whichever is later.
@@ -343,16 +353,6 @@ fn choose_earlier_reading<'a>(
         .max_by_key(|t| t.header.prepared_at)
 }
 
-/// Says whether the reader of the task `t` reads what changed in a change since an earlier
-/// reading.
-fn is_follow_up_read_of_change(t: &CheckTask, definitions: &[CheckDefinition]) -> bool {
-    definitions.iter().any(|d| {
-        d.name == t.header.check.as_str()
-            && d.target == CheckTarget::Change
-            && d.is_follow_up_read()
-    })
-}
-
 /// Lists the commits of the change `current`, the oldest first.
 pub fn list_current_commits(
     git: &Git,
@@ -371,6 +371,7 @@ fn list_commits_at_reading(
     reading: &CheckTask,
 ) -> Result<Vec<CommitPatch>, GitQueryError> {
     let Some(snapshot) = &reading.header.stack_snapshot else {
+        // Somebody took the lines on the snapshot out of the file of the task.
         return Ok(Vec::new());
     };
     let (head, start) = (&reading.header.commit, &snapshot.branch_point.commit);
@@ -415,6 +416,35 @@ fn list_repairs_of_follow_up_reads(
     Ok(repairs)
 }
 
+/// The commits that a follow-up read need not read, by where katai knows them from.
+struct KnownCommits {
+    /// Those that the work item had at the earlier reading after which this one goes on.
+    at_reading: Vec<CommitPatch>,
+    /// The repairs of the findings of that reading, where it was a follow-up read.
+    repairs_of_reading: Vec<CommitPatch>,
+    /// The repairs of the findings of the other follow-up reads.
+    repairs_of_others: Vec<CommitPatch>,
+}
+
+/// Returns those of the commits `current` of a change that are not `known`.
+fn select_new_commits(current: &[CommitPatch], known: KnownCommits) -> Vec<CommitId> {
+    // The repairs of the findings of a follow-up read count as known. Otherwise each such
+    // read would make the next one have to run, and the checks would never end.
+    let (mut all, mut of_others) = (known.at_reading, known.repairs_of_others);
+    // The reader of the earlier reading can have read a repair of another follow-up read.
+    // Such a repair stands in `all` already, and a second time it would hide a new commit
+    // with the same lines.
+    let not_read = select_unmatched_commits(&of_others, &all);
+    of_others.retain(|r| not_read.contains(&r.commit));
+    all.extend(of_others);
+    // The repairs of its own findings came after it. One of them can make the same edit as
+    // a commit that it read, at another place, so only the id says whether it is known.
+    let mut of_reading = known.repairs_of_reading;
+    of_reading.retain(|r| all.iter().all(|k| k.commit != r.commit));
+    all.extend(of_reading);
+    select_unmatched_commits(current, &all)
+}
+
 /// A rebase of the work item after which something else lies below it than its last reader
 /// had there.
 pub struct RebaseOntoChangedWorkItem {
@@ -444,6 +474,8 @@ fn find_rebase_onto_changed_work_item(
     earlier: &CheckTask,
 ) -> Result<Option<RebaseOntoChangedWorkItem>, GitQueryError> {
     let Some(old) = &earlier.header.stack_snapshot else {
+        // Somebody took the lines on the snapshot out of the file of the task. All commits
+        // count as new then, so the reader gets each of them without the rebase.
         return Ok(None);
     };
     let new = &current.stack_snapshot;
@@ -481,26 +513,17 @@ pub fn read_unread_changes(
     ) else {
         return Ok(None);
     };
-    let mut known = list_commits_at_reading(git, folder, earlier)?;
-    // The repairs of the findings of a follow-up read count as known. Otherwise each such
-    // read would make the next one have to run, and the checks would never end.
     let (of_earlier, of_others): (Vec<&CheckTask>, Vec<&CheckTask>) =
         tasks.iter().partition(|t| t.path == earlier.path);
-    // The reader of `earlier` can have read a repair of another follow-up read. Such a
-    // repair stands in `known` already, and a second time it would hide a new commit with
-    // the same lines.
-    let mut repairs = list_repairs_of_follow_up_reads(git, folder, &of_others, definitions)?;
-    let not_known = select_unmatched_commits(&repairs, &known);
-    repairs.retain(|r| not_known.contains(&r.commit));
-    known.extend(repairs);
-    // The repairs of its own findings came after it. One of them can make the same edit as
-    // a commit that it read, at another place, so only the id says whether it is known.
-    let mut repairs = list_repairs_of_follow_up_reads(git, folder, &of_earlier, definitions)?;
-    repairs.retain(|r| known.iter().all(|k| k.commit != r.commit));
-    known.extend(repairs);
+    let known = KnownCommits {
+        at_reading: list_commits_at_reading(git, folder, earlier)?,
+        repairs_of_others: list_repairs_of_follow_up_reads(git, folder, &of_others, definitions)?,
+        repairs_of_reading: list_repairs_of_follow_up_reads(git, folder, &of_earlier, definitions)?,
+    };
+    let commits = list_current_commits(git, folder, current)?;
     Ok(Some(UnreadChanges {
         earlier_reading: earlier.clone(),
-        new_commits: select_unmatched_commits(&list_current_commits(git, folder, current)?, &known),
+        new_commits: select_new_commits(&commits, known),
         rebase_onto_changed_work_item: find_rebase_onto_changed_work_item(
             git, folder, w, current, earlier,
         )?,
