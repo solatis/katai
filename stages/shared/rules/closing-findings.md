@@ -6,7 +6,8 @@ needs no line.
 
 Write the line into the answer file, below the heading `## Closed`. If the file has no
 such heading, add it below the last finding and the notes. A line names one or more
-findings by their numbers, then a colon, then one of the forms below it:
+findings by their numbers, then a colon, then one of the forms below it. It stays one
+line, however long the reason is:
 
 <example type="correct">
 ## Closed
@@ -65,8 +66,7 @@ repaired in a commit of its own, and a larger one becomes a ticket.
 </example>
 
 <example type="correct">
-3: declined: left alone, the case needs a clock that runs backwards, and every caller
-passes the monotonic one
+3: declined: left alone, every caller passes the monotonic clock, which never runs back
 </example>
 
 Decide each finding yourself, unless step 6 or the rules for asking make it a question.
