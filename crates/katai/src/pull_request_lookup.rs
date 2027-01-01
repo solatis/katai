@@ -229,7 +229,7 @@ pub struct CiSettings {
 impl CiSettings {
     /// Says whether a service or a skill checks the pull requests, so that the
     /// session has a place to look for a check that the host does not show.
-    fn has_check_service(&self) -> bool {
+    pub fn has_check_service(&self) -> bool {
         // A named skill takes the step whatever `ci_provider` says, as
         // `step_skill_key` in `stage_settings.rs` has it.
         self.skill.is_some()
@@ -323,6 +323,23 @@ pub struct PullRequestLookupInput<'a> {
     pub answers: BTreeMap<Slug, Option<PullRequest>>,
 }
 
+/// Finds `gh` by `find_gh` and reads the pull request of `branch`, with the other
+/// parameters of `read_pull_request`. Fails as it does, and with `Gh` where there is no
+/// `gh`.
+pub fn read_pull_request_from_host(
+    find_gh: impl Fn() -> Result<Gh, ProgramExecutionError>,
+    folder: &Path,
+    repository: Option<&RemoteRepository>,
+    branch: &BranchName,
+    opened_since: Timestamp,
+) -> Result<Option<PullRequest>, PullRequestReadError> {
+    // A caller that reads several calls this for each of them, because the error of the
+    // search cannot be copied and each work item keeps one. The search looks into a few
+    // folders and starts nothing.
+    let gh = find_gh().map_err(PullRequestReadError::Gh)?;
+    read_pull_request(&gh, folder, repository, branch, opened_since)
+}
+
 /// Returns what is known of the pull request of each work item in the branches
 /// of `l`. Fails with each `UnreadablePullRequest` where there is at least one.
 ///
@@ -346,12 +363,7 @@ pub fn resolve_pull_requests(
     let mut known = BTreeMap::new();
     let mut unreadable = Vec::new();
     for (work_item, branch) in branches {
-        // The search runs again for each work item, because its error cannot be
-        // copied and each work item keeps one. It looks into a few folders and
-        // starts nothing.
-        let read = find_gh()
-            .map_err(PullRequestReadError::Gh)
-            .and_then(|gh| read_pull_request(&gh, folder, repository, branch, opened_since));
+        let read = read_pull_request_from_host(&find_gh, folder, repository, branch, opened_since);
         // An answer for a work item that is not in `branches` is passed over.
         // Where its name was mistyped, the one that was meant has no answer and
         // ends up in `unreadable`.

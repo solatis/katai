@@ -15,6 +15,7 @@ use crate::branch_points::{
     list_work_items_above,
 };
 use crate::checks::CheckTask;
+use crate::code_host::PullRequestReadError;
 use crate::commit_id::CommitId;
 use crate::event::WorkItem;
 use crate::files::{FileError, read_change_time};
@@ -26,8 +27,11 @@ use crate::git_queries::{
 use crate::merge_order::MergeOrder;
 use crate::plan_header::PlanHeader;
 use crate::programs::{Git, GitQueryError};
-use crate::repository_state::{BranchName, PullRequest, PullRequestState};
+use crate::pull_request_lookup::CiSettings;
+use crate::read_model::WorkItemReview;
+use crate::repository_state::{BranchName, ChecksState, PullRequest, PullRequestState};
 use crate::slug::Slug;
+use crate::stage_settings::CiProvider;
 
 /// Why katai cannot say where a work item stands.
 #[derive(Debug)]
@@ -74,6 +78,11 @@ pub struct WorkItemReportInput {
     /// A work item is missing here where it has no pull request, and where katai could not
     /// read it.
     pub pull_requests: BTreeMap<Slug, PullRequest>,
+    /// Why katai could not read a pull request, by its work item.
+    pub unreadable_pull_requests: BTreeMap<Slug, PullRequestReadError>,
+    /// The owner's review of each work item, as the server gave it.
+    pub reviews: BTreeMap<Slug, WorkItemReview>,
+    pub ci: CiSettings,
 }
 
 /// How the branch of a work item stands to its base branch, which is the branch of the work
@@ -559,4 +568,68 @@ fn read_worktree_report(
         operation_in_progress: status.operation_in_progress,
         changed_at: find_last_change(git, t, &status.uncommitted_files)?,
     }))
+}
+
+/// What katai can say of the checks of a pull request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PullRequestChecks {
+    /// What the host shows, which can be that it has no check.
+    OnHost(ChecksState),
+    /// They run outside the host, as the setting `ci_provider` or `ci_skill` says, and katai
+    /// does not know how they went.
+    OutsideHost(CiProvider),
+    /// The repository has none.
+    NoCi,
+}
+
+/// Returns what katai can say of the checks of `p`.
+fn select_pull_request_checks(ci: &CiSettings, p: &PullRequest) -> PullRequestChecks {
+    match ci.provider {
+        Some(provider @ (CiProvider::LocalCommands | CiProvider::Skill)) => {
+            PullRequestChecks::OutsideHost(provider)
+        }
+        // A named skill checks the pull request whatever `ci_provider` says.
+        Some(CiProvider::None) if ci.has_check_service() => {
+            PullRequestChecks::OutsideHost(CiProvider::Skill)
+        }
+        Some(CiProvider::None) => PullRequestChecks::NoCi,
+        // The setting can be missing before the stage `setup` recorded it, and what the host
+        // shows is then all that is known.
+        Some(CiProvider::GitHub) | None => PullRequestChecks::OnHost(p.checks),
+    }
+}
+
+/// How the pull request of a work item stands that is not merged.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PullRequestReport {
+    pub state: PullRequestState,
+    /// Whether `origin` had the head of the branch at the last push or fetch.
+    pub is_pushed: bool,
+    pub checks: PullRequestChecks,
+    pub review: WorkItemReview,
+}
+
+/// Returns how the pull request of the work item `slug` stands, or `None` where it has none.
+/// The error says in one line why katai does not know it. `branch` is the branch of the work
+/// item, and `head` is its head.
+fn read_pull_request_report(
+    git: &Git,
+    i: &WorkItemReportInput,
+    slug: &Slug,
+    branch: &BranchName,
+    head: Option<&CommitId>,
+) -> Result<Result<Option<PullRequestReport>, String>, GitQueryError> {
+    if let Some(e) = i.unreadable_pull_requests.get(slug) {
+        return Ok(Err(e.to_string()));
+    }
+    let Some(p) = i.pull_requests.get(slug) else {
+        return Ok(Ok(None));
+    };
+    let pushed = find_origin_branch_commit(git, &i.main_worktree, branch)?;
+    Ok(Ok(Some(PullRequestReport {
+        state: p.state,
+        is_pushed: pushed.as_ref() == head,
+        checks: select_pull_request_checks(&i.ci, p),
+        review: i.reviews[slug],
+    })))
 }
