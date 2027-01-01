@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use crate::event::CommitId;
 use crate::programs::{Git, GitQueryError, ProgramExecutionError};
 use crate::repository_location::{
-    ORIGIN_BRANCH_PREFIX, WORKTREE_LIST_ARGUMENTS, parse_worktree_list, read_worktree_list,
+    ORIGIN_BRANCH_PREFIX, WORKTREE_LIST_ARGUMENTS, WORKTREE_PATH_PREFIX, read_worktree_list,
 };
 use crate::repository_state::BranchName;
 use crate::typed_key::TextSerializable as _;
@@ -371,21 +371,33 @@ fn find_branch_in_rebase(git: &Git, worktree: &Path) -> Result<Option<BranchName
     Ok(None)
 }
 
-/// Lists the worktrees of the repository of `folder`, the main worktree first.
+/// Lists the worktrees of the repository of `folder`, the main worktree first. A
+/// bare clone is left out, and so is a worktree whose folder is gone.
 pub fn list_worktrees(git: &Git, folder: &Path) -> Result<Vec<Worktree>, GitQueryError> {
     let output = read_worktree_list(git, folder)?;
     let mut worktrees = Vec::new();
-    for entry in parse_worktree_list(&output) {
-        // The folder of a prunable entry is gone, and a bare clone has no head
-        // and no files.
-        let Some(head) = entry.head.filter(|_| !entry.is_prunable) else {
+    // An empty line ends an entry, and an entry starts with the line of its path. git
+    // prints a path as it is, so a path with a line end is cut there. Where it has an
+    // empty line, the whole entry is passed over.
+    for entry in output.split("\n\n") {
+        let value_of = |name: &str| entry.lines().skip(1).find_map(|l| l.strip_prefix(name));
+        // git marks a worktree as `prunable` where its folder is gone, and can print a
+        // reason after the word. A bare clone has no head.
+        let (Some(path), Some(head), None) = (
+            entry
+                .lines()
+                .next()
+                .and_then(|l| l.strip_prefix(WORKTREE_PATH_PREFIX)),
+            value_of("HEAD "),
+            value_of("prunable"),
+        ) else {
             continue;
         };
+        let path = PathBuf::from(path);
         let head = CommitId::try_from(head.to_owned()).map_err(|e| {
             GitQueryError::unexpected_output(folder, WORKTREE_LIST_ARGUMENTS, &e.text)
         })?;
-        let path = PathBuf::from(entry.path);
-        let branch = match entry.branch {
+        let branch = match value_of("branch ") {
             Some(reference) => parse_branch_reference(reference),
             // During a rebase git names no branch. Without this read an open
             // rebase would look like a branch that nobody works on.

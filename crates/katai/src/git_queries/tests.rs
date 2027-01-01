@@ -1,8 +1,9 @@
-//! The tests of the reads of commits and diffs, on scratch repositories that
-//! the real `git` makes.
+//! The tests of the reads of commits, diffs and the list of worktrees, on scratch
+//! repositories that the real `git` makes.
 
 use super::*;
-use crate::repository_location::tests::{make_repository, run_git};
+use crate::files::resolve_folder;
+use crate::repository_location::tests::{add_worktree, make_repository, run_git};
 use proptest::prelude::*;
 use std::fs;
 use tempfile::TempDir;
@@ -40,6 +41,38 @@ pub(crate) fn commit_all(git: &Git, repository: &Path) -> CommitId {
     let arguments = ["commit", "-q", "--allow-empty", "-m", "files"];
     run_git(git, repository, &arguments);
     find_commit(git, repository, "HEAD").unwrap().unwrap()
+}
+
+#[test]
+fn the_list_of_worktrees_has_each_one_that_is_there() {
+    let git = Git::find().unwrap();
+    let root = TempDir::new().unwrap();
+    let at = |name: &str| root.path().join(name);
+    make_repository(&git, &at("main"));
+    run_git(
+        &git,
+        root.path(),
+        &["clone", "-q", "--bare", "main", "bare"],
+    );
+    let bare = at("bare");
+    // Without a name for the branch, git names it after the folder.
+    add_worktree(&git, &bare, "../feed");
+    // git prints a space, a quote and an accent in a path as they are.
+    let detached = ["worktree", "add", "-q", "--detach", "../a caf\u{e9}'s"];
+    run_git(&git, &bare, &detached);
+    add_worktree(&git, &bare, "../gone");
+    fs::remove_dir_all(at("gone")).unwrap();
+
+    let mut listed = list_worktrees(&git, &bare).unwrap();
+    listed.sort_by(|a, b| a.path.cmp(&b.path));
+    let head = find_commit(&git, &bare, "HEAD").unwrap().unwrap();
+    let expected = [("a caf\u{e9}'s", None), ("feed", BranchName::parse("feed"))];
+    let expected = expected.map(|(name, branch)| Worktree {
+        path: PathBuf::from(resolve_folder(&at(name)).unwrap().as_str()),
+        branch,
+        head: head.clone(),
+    });
+    assert_eq!(listed, expected);
 }
 
 proptest! {
