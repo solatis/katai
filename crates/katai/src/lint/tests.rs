@@ -6,7 +6,7 @@ use proptest::sample::Index;
 use super::*;
 use crate::git_queries::tests::commit_all;
 use crate::lint::plan::PLAN_TABLES;
-use crate::repository_location::tests::{make_repository, run_git};
+use crate::repository_location::tests::{make_repository, run_git, write_file};
 use crate::settings::format_name_list;
 use std::fs;
 use tempfile::TempDir;
@@ -318,13 +318,6 @@ fn lines_and_rules(diagnostics: &[LintDiagnostic], file: &Path) -> Vec<(usize, L
             (d.line, d.rule)
         })
         .collect()
-}
-
-/// Writes `text` into the file `path` of `repository`, and makes the folders above it.
-fn write_file(repository: &Path, path: &str, text: &str) {
-    let path = repository.join(path);
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, text).unwrap();
 }
 
 #[test]

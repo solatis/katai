@@ -45,6 +45,13 @@ pub(crate) fn make_repository(git: &Git, folder: &Path) {
     commit(git, folder);
 }
 
+/// Writes `text` into the file `path` below `folder`, and makes the folders above it.
+pub(crate) fn write_file(folder: &Path, path: &str, text: &str) {
+    let path = folder.join(path);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+}
+
 /// Adds the linked worktree `to`, a path from the folder `repository`.
 pub(crate) fn add_worktree(git: &Git, repository: &Path, to: &str) {
     run_git(git, repository, &["worktree", "add", "-q", to]);

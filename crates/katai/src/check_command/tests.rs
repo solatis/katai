@@ -20,7 +20,7 @@ use crate::git_queries::find_commit;
 use crate::git_queries::tests::commit_all;
 use crate::programs::GitQueryError;
 use crate::reader_worktrees::ReaderWorktreeError;
-use crate::repository_location::tests::{fail_git, make_repository, run_git};
+use crate::repository_location::tests::{fail_git, make_repository, run_git, write_file};
 use crate::server::StatusCorrectionRequest;
 use crate::server::tests::{BIND_ANY_PORT, Serving, a_home};
 use crate::session::CallingSession;
@@ -168,13 +168,6 @@ const PLAN_OF_B: &str = "Branch: feed-b\nBase: main\nPR title: a title\n\n# Desi
 fn commit_file(git: &Git, folder: &Path, path: &str, text: &str) -> CommitId {
     write_file(folder, path, text);
     commit_all(git, folder)
-}
-
-/// Writes `text` to the file `path` below `folder`, and makes its folder.
-fn write_file(folder: &Path, path: &str, text: &str) {
-    let path = folder.join(path);
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, text).unwrap();
 }
 
 /// Makes the repository of a scene in `folder`, and returns its main worktree, the
