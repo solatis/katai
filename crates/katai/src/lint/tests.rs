@@ -91,6 +91,58 @@ const PLAN_FAULTS: &[Fault] = &[
     },
 ];
 
+/// A document that breaks no rule, in a repository with the files of `LINKED_FILES`.
+const GOOD_DOCUMENT: &str = "\
+# Guide
+
+[Notes](my%20notes.md), [a line](../src/main.rs#L1) and [a folder](/src).
+<a name=\"words\"></a> The [words](#words), the [second](#tests-1) heading,
+the record [0021](adr/0021-links.md), `[code](gone.md)` and
+the [web](https://example.com/gone).
+
+## Tests
+
+## Tests
+";
+
+const LINKED_FILES: &[&str] = &["doc/my notes.md", "doc/adr/0021-links.md", "src/main.rs"];
+
+/// A file that git ignores.
+const IGNORED_FILE: &str = "doc/ignored.md";
+
+const DOCUMENT_FAULTS: &[Fault] = &[
+    Fault {
+        name: "a link to a file that is not there",
+        good: "my%20notes.md",
+        bad: "my%20note.md",
+        expected: &[(3, LintRule::DeadLink)],
+    },
+    Fault {
+        name: "a link in another case than the file",
+        good: "my%20notes.md",
+        bad: "My%20notes.md",
+        expected: &[(3, LintRule::DeadLink)],
+    },
+    Fault {
+        name: "a link to an ignored file",
+        good: "my%20notes.md",
+        bad: "ignored.md",
+        expected: &[(3, LintRule::DeadLink)],
+    },
+    Fault {
+        name: "a link to a heading that is not there",
+        good: "#tests-1",
+        bad: "#tests-2",
+        expected: &[(4, LintRule::BrokenAnchor)],
+    },
+    Fault {
+        name: "another number than that of the record",
+        good: "[0021]",
+        bad: "[0012]",
+        expected: &[(5, LintRule::WrongRecordNumber)],
+    },
+];
+
 /// Returns the line and the rule of each diagnostic of `report`, and checks that each is on
 /// `file`.
 fn lines_and_rules(report: &LintReport, file: &Path) -> Vec<(usize, LintRule)> {
@@ -104,27 +156,42 @@ fn lines_and_rules(report: &LintReport, file: &Path) -> Vec<(usize, LintRule)> {
         .collect()
 }
 
+/// Writes `text` into the file `path` of `repository`, and makes the folders above it.
+fn write_file(repository: &Path, path: &str, text: &str) {
+    let path = repository.join(path);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+}
+
 #[test]
 fn each_fault_is_reported_at_its_line() {
     let git = Git::find().unwrap();
     let tmp = TempDir::new().unwrap();
     let repository = tmp.path().join("feed");
     make_repository(&git, &repository);
-    let plan = Path::new("artifacts").join("feed-plan.md");
-    fs::create_dir(repository.join("artifacts")).unwrap();
+    for file in LINKED_FILES.iter().chain([&IGNORED_FILE]) {
+        write_file(&repository, file, "");
+    }
+    write_file(&repository, ".gitignore", "ignored.md\n");
 
-    for (file, good_text, faults) in [(&plan, GOOD_PLAN, PLAN_FAULTS)] {
+    let inputs = [
+        ("artifacts/feed-plan.md", GOOD_PLAN, PLAN_FAULTS),
+        ("doc/guide.md", GOOD_DOCUMENT, DOCUMENT_FAULTS),
+    ];
+    for (file, good_text, faults) in inputs {
         let lint_text = |text: &str| {
-            fs::write(repository.join(file), text).unwrap();
+            write_file(&repository, file, text);
             let report = lint(&git, &repository, &[PathBuf::from(".")]).unwrap();
-            lines_and_rules(&report, file)
+            lines_and_rules(&report, Path::new(file))
         };
-        assert_eq!(lint_text(good_text), [], "{}", file.display());
+        assert_eq!(lint_text(good_text), [], "{file}");
         for fault in faults {
             assert!(good_text.contains(fault.good), "{}", fault.name);
             let text = good_text.replacen(fault.good, fault.bad, 1);
             assert_eq!(lint_text(&text), fault.expected, "{}", fault.name);
         }
+        // The next kind is checked beside a good file of this one.
+        write_file(&repository, file, good_text);
     }
 }
 

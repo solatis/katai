@@ -39,6 +39,13 @@
   stage, so the command does not find a check that only a stage lists. A check
   that only the tests use does not go into `CHECKS`. The test gives the command a list
   of its own.
+- **Add a rule to the linter only where a program can tell each breach of it.**
+  The rule goes into `LintRule` in `lint.rs`. A rule whose diagnostics are often
+  wrong makes its reader pass over the right ones too. Words such as "now" and
+  "previously" are an example. They often mark a passage that tells how a thing
+  was before, which the rule "A document reads as if it had always been so" of
+  `documents.md` forbids. But most sentences that hold such a word are right, so
+  the linter does not report it.
 - **Name in the output of a command each state of a unit that it changed.**
   Read the unit before the first write and after the last one, inside the turn
   of the command, in which no other command writes, and pass both to

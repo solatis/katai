@@ -908,12 +908,16 @@ const FAILED: u8 = 2;
 const DEFECT: u8 = 101;
 
 /// Returns the line that `katai lint` prints for the diagnostic `d`, as
-/// `doc/a.md:12: what is wrong`. The path is relative to `folder` where the file lies below
-/// it.
+/// `doc/a.md:12: what is wrong (knowledge.md, "the title of the rule")`. The path is relative
+/// to `folder` where the file lies below it.
 fn format_diagnostic(folder: &Path, d: &LintDiagnostic) -> String {
-    let file = d.file.strip_prefix(folder).unwrap_or(&d.file);
+    let file = d.file.strip_prefix(folder).unwrap_or(&d.file).display();
+    let standard = d
+        .rule
+        .standard()
+        .map_or_else(String::new, |(file, title)| format!(" ({file}, {title:?})"));
     // The name of a file can hold a line feed, and a diagnostic is one line.
-    escape_control_characters(&format!("{}:{}: {}", file.display(), d.line, d.message))
+    escape_control_characters(&format!("{file}:{}: {}{standard}", d.line, d.message))
 }
 
 /// Runs `katai lint` on `paths` and prints each diagnostic. Returns 0 where there is none,

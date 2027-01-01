@@ -830,6 +830,7 @@ dependencies = [
  "dunce",
  "jiff",
  "jsonc-parser",
+ "percent-encoding",
  "proptest",
  "pulldown-cmark",
  "reqwest",

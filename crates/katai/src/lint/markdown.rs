@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{Event, HeadingLevel, LinkType, OffsetIter, Options, Parser, Tag, TagEnd};
 
 /// A heading, as `## Tests`.
 #[derive(Debug)]
@@ -58,23 +58,32 @@ impl LineFinder {
     }
 }
 
+/// Reads `text` as Markdown. Each part comes with its place in the text.
+fn parse_events(text: &str) -> OffsetIter<'_> {
+    let options = Options::ENABLE_TABLES
+        // Without it the mark of a footnote, as `[^1]`, can read as a link.
+        | Options::ENABLE_FOOTNOTES
+        // Without it the lines between two `---` at the top read as a heading.
+        | Options::ENABLE_YAML_STYLE_METADATA_BLOCKS;
+    Parser::new_ext(text, options).into_offset_iter()
+}
+
 /// Lists the headings, the tables and the paragraphs of `text` in their order. What looks
 /// like one in a block of code is none.
 pub fn parse_markdown_blocks(text: &str) -> Vec<MarkdownBlock> {
-    let lines = LineFinder::new(text);
-    let options = Options::ENABLE_TABLES | Options::ENABLE_YAML_STYLE_METADATA_BLOCKS;
+    let finder = LineFinder::new(text);
     let mut blocks = Vec::new();
     // The text since the start of the heading, the paragraph or the cell that is open.
     let mut words = String::new();
     // The cells of the row that is open.
     let mut cells = Vec::new();
-    for (event, range) in Parser::new_ext(text, options).into_offset_iter() {
+    for (event, range) in parse_events(text) {
         match event {
             Event::Start(Tag::Heading { .. } | Tag::Paragraph | Tag::TableCell) => words.clear(),
             Event::Text(t) | Event::Code(t) => words.push_str(&t),
             Event::SoftBreak | Event::HardBreak => words.push(' '),
             Event::End(TagEnd::Heading(level)) => blocks.push(MarkdownBlock::Heading(Heading {
-                line: lines.line_of(&range),
+                line: finder.line_of(&range),
                 level,
                 text: words.trim().to_owned(),
             })),
@@ -82,7 +91,7 @@ pub fn parse_markdown_blocks(text: &str) -> Vec<MarkdownBlock> {
                 blocks.push(MarkdownBlock::Paragraph(words.trim().to_owned()));
             }
             Event::Start(Tag::Table(_)) => blocks.push(MarkdownBlock::Table(Table {
-                line: lines.line_of(&range),
+                line: finder.line_of(&range),
                 columns: Vec::new(),
                 rows: Vec::new(),
             })),
@@ -95,7 +104,7 @@ pub fn parse_markdown_blocks(text: &str) -> Vec<MarkdownBlock> {
                 if end == TagEnd::TableHead {
                     table.columns = cells;
                 } else {
-                    let line = lines.line_of(&range);
+                    let line = finder.line_of(&range);
                     table.rows.push(TableRow { line, cells });
                 }
             }
@@ -103,4 +112,64 @@ pub fn parse_markdown_blocks(text: &str) -> Vec<MarkdownBlock> {
         }
     }
     blocks
+}
+
+/// A link or an image, as `[the overview](doc/overview.md#words)`.
+#[derive(Debug)]
+pub struct MarkdownLink {
+    pub line: usize,
+    /// Where it leads, as the text has it. An email address in angle brackets has the scheme
+    /// `mailto:` in front.
+    pub target: String,
+    pub text: String,
+}
+
+/// Lists the links and the images of `text`. What looks like one in code is none.
+pub fn parse_markdown_links(text: &str) -> Vec<MarkdownLink> {
+    let finder = LineFinder::new(text);
+    let mut links = Vec::new();
+    // The links that are open. A link can hold an image, and the words of the image then
+    // belong to both.
+    let mut open: Vec<MarkdownLink> = Vec::new();
+    for (event, range) in parse_events(text) {
+        match event {
+            Event::Start(
+                Tag::Link {
+                    link_type,
+                    dest_url,
+                    ..
+                }
+                | Tag::Image {
+                    link_type,
+                    dest_url,
+                    ..
+                },
+            ) => open.push(MarkdownLink {
+                line: finder.line_of(&range),
+                target: match link_type {
+                    LinkType::Email => format!("mailto:{dest_url}"),
+                    _ => dest_url.into_string(),
+                },
+                text: String::new(),
+            }),
+            Event::Text(t) | Event::Code(t) => {
+                for link in &mut open {
+                    link.text.push_str(&t);
+                }
+            }
+            Event::End(TagEnd::Link | TagEnd::Image) => links.extend(open.pop()),
+            _ => {}
+        }
+    }
+    links
+}
+
+/// Returns the HTML of `text`, each piece on a line of its own.
+pub fn collect_html(text: &str) -> String {
+    parse_events(text)
+        .filter_map(|(event, _)| match event {
+            Event::Html(html) | Event::InlineHtml(html) => Some(format!("{html}\n")),
+            _ => None,
+        })
+        .collect()
 }
