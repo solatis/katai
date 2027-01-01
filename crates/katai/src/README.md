@@ -28,8 +28,9 @@
   13. `stage_registry.rs`, `work_item_activity.rs`, `status_correction.rs`
   14. `server.rs`
   15. `client.rs`
-  16. `step_command.rs`, `install.rs`
-  17. `main.rs`
+  16. `command_context.rs`
+  17. `step_command.rs`, `install.rs`
+  18. `main.rs`
 
 - **Name in the output of a command each state of a unit that it changed.**
   Read the unit before the first write and after the last one, inside the turn

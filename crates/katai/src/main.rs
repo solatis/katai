@@ -13,6 +13,7 @@ mod agent_settings;
 mod artifacts;
 mod client;
 mod code_host;
+mod command_context;
 mod event;
 mod event_store;
 mod files;
@@ -95,6 +96,7 @@ use crate::client::{
     API_PREFIX, DiscoveredServer, REQUEST_TIMEOUT, discover_server, request_settings_change,
     request_status, request_status_correction, request_work_unit_list,
 };
+use crate::command_context::CommandInput;
 use crate::event::{
     BriefStatus, CheckFindingCounts, LessonsStatus, StatusCorrection, WorkItemActivity,
     WorkItemStatus,
@@ -811,9 +813,14 @@ fn step(
         work_unit_number,
         options,
     };
+    let input = CommandInput {
+        paths: &f,
+        folder: &env::current_dir()?,
+        caller,
+    };
     // A refusal and a defect go to standard error without `katai: `, because each
     // is a finished text for the session (ADR-4).
-    match run_step_command(&f, &env::current_dir()?, caller, c, Timestamp::now()) {
+    match run_step_command(&input, c, Timestamp::now()) {
         Ok(response) => {
             print!("{}", format_step_response(&response));
             Ok(ExitCode::SUCCESS)

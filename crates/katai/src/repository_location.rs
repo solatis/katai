@@ -378,7 +378,7 @@ fn read_remote_repository(
 }
 
 /// The start of the full reference of a branch of the remote `origin`.
-const ORIGIN_BRANCH_PREFIX: &str = "refs/remotes/origin/";
+pub const ORIGIN_BRANCH_PREFIX: &str = "refs/remotes/origin/";
 /// The exit status of `git symbolic-ref --quiet` for a reference that is
 /// missing or names no other reference.
 const NO_SYMBOLIC_REF: i32 = 1;

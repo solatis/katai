@@ -5,27 +5,22 @@
 
 use std::error::Error;
 use std::fmt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use jiff::Timestamp;
 
-use crate::client::{
-    ClientError, REQUEST_TIMEOUT, discover_server, request_step, request_work_unit_branches,
-};
-use crate::files::KataiPaths;
-use crate::programs::{Gh, Git, escape_control_characters};
+use crate::client::{ClientError, request_step, request_work_unit_branches};
+use crate::command_context::{CommandContext, CommandInput, load_command_context};
+use crate::programs::{Gh, escape_control_characters};
 use crate::pull_request_lookup::{
     Call, CiSettings, PullRequestLookupInput, extract_pull_request_answers,
     format_missing_pull_request_state, format_pull_request_option_error, read_repository_state,
 };
-use crate::repository_location::find_repository_around;
 use crate::repository_state::RepositoryProperty;
 use crate::server::{StepRequest, WorkUnitRequestQuery};
-use crate::session::CallingSession;
-use crate::setting_sources::{SettingSources, load_layered_settings};
 use crate::stage_calls::StepResponse;
 use crate::stage_registry::find_stage;
-use crate::stage_settings::{CI_PROVIDER, CI_SKILL, LayeredSettings};
+use crate::stage_settings::{CI_PROVIDER, CI_SKILL};
 use crate::steps::format::WORK_UNIT_OPTION;
 
 #[cfg(test)]
@@ -147,21 +142,6 @@ pub fn parse_step_options(
     Ok((work_unit_number, options))
 }
 
-/// The command was typed outside a session of a coding agent.
-#[derive(Debug)]
-pub struct NoCallingSession;
-
-impl fmt::Display for NoCallingSession {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "a step runs only in a session of a coding agent, because a run belongs to one"
-        )
-    }
-}
-
-impl Error for NoCallingSession {}
-
 /// Why a call of `katai step` gave the session nothing to go on with.
 #[derive(Debug)]
 pub enum StepCommandError {
@@ -183,45 +163,39 @@ fn wrap_error_before_call(e: impl Into<Box<dyn Error>>) -> StepCommandError {
     StepCommandError::BeforeCall(e.into())
 }
 
-/// Runs the call `c` of a step for the session `caller` in `folder`, and returns
-/// what standard output has to say: the text of the step, and what the call changed
-/// about each unit. A `start` can change two units, because the session lets go of
-/// the one that it held. `f` gives the server and the owner's settings file, and
-/// `read_at` is the time that the call gives for its read of the repository.
-/// Where a pull request cannot be read, the text asks the session for it. Such a
-/// call is not sent to the server, so it changes no unit (ADR-31).
-/// Fails with `BeforeCall` where the caller is no session, the stage, the
-/// repository or git is not there, a settings file cannot be read, no server
-/// answers, or the server cannot give the branches of the unit. Fails with
+/// Runs the call `c` of a step for the session and in the folder of `i`, and
+/// returns what standard output has to say: the text of the step, and what the call
+/// changed about each unit. A `start` can change two units, because the session lets
+/// go of the one that it held. `read_at` is the time that the call gives for its
+/// read of the repository. Where a pull request cannot be read, the text asks the
+/// session for it. Such a call is not sent to the server, so it changes no unit
+/// (ADR-31).
+/// Fails with `BeforeCall` where katai has no such stage, as `load_command_context`
+/// does, and where the server cannot give the branches of the unit. Fails with
 /// `InvalidPullRequestOption` for a wrong answer on a pull request, and with
 /// `Call` where the server refuses the call or the request fails.
 pub fn run_step_command(
-    f: &KataiPaths,
-    folder: &Path,
-    caller: Option<CallingSession>,
+    i: &CommandInput,
     c: Call,
     read_at: Timestamp,
 ) -> Result<StepResponse, StepCommandError> {
     // We collect everything that the server needs for the call and cannot read
     // itself, and then send the call.
     //
-    // 1. We check what the call itself says: the session, the stage and the
-    //    answers on pull requests. A mistake there needs no server.
-    // 2. We find the repository around the folder and then the server.
-    // 3. We load the settings, because the read of a pull request needs to know
-    //    who checks it. The settings of a unit and of a work item have no source
-    //    yet, so only the owner and the repository give any.
-    // 4. We read the properties of the repository that the stage names for this
+    // 1. We check what the call itself says: the stage and the answers on pull
+    //    requests. A mistake there needs no server.
+    // 2. We load the context of the command. Its settings say who checks a pull
+    //    request, which the read of one needs to know.
+    // 3. We read the properties of the repository that the stage names for this
     //    call. For pull requests we first ask the server for the branches and the
     //    start of the unit. A call without a unit has no pull request. Where
     //    katai cannot read one, and the call has no answer that settles it, we
     //    return the request to the session here.
-    // 5. We send the call without the answers on pull requests. The server prints
+    // 4. We send the call without the answers on pull requests. The server prints
     //    a step again where a call repeats the last one, and a call that differs
     //    only in such an answer has to count as a repeat too (ADR-31).
 
     // 1. check the call
-    let caller = caller.ok_or_else(|| wrap_error_before_call(NoCallingSession))?;
     let stage = find_stage(&c.stage).map_err(wrap_error_before_call)?;
     let (answers, options) = extract_pull_request_answers(c.options.clone()).map_err(|e| {
         StepCommandError::InvalidPullRequestOption {
@@ -229,21 +203,16 @@ pub fn run_step_command(
         }
     })?;
 
-    // 2. find the repository and the server
-    let location = find_repository_around(folder).map_err(wrap_error_before_call)?;
-    let server = discover_server(f, REQUEST_TIMEOUT).map_err(wrap_error_before_call)?;
+    // 2. load the context of the command
+    let CommandContext {
+        caller,
+        repository: location,
+        server,
+        settings,
+        git,
+    } = load_command_context(i).map_err(wrap_error_before_call)?;
 
-    // 3. load the settings
-    let settings = load_layered_settings(SettingSources {
-        coding_agent: caller.agent,
-        owner_settings_file: f.owner_settings_file(),
-        main_worktree: &location.main_worktree,
-        work_unit_settings: LayeredSettings::default(),
-        plan_file: None,
-    })
-    .map_err(wrap_error_before_call)?;
-
-    // 4. read the properties of the repository
+    // 3. read the properties of the repository
     let properties = stage.required_repository_properties(&c.target);
     let work_unit = c
         .work_unit_number
@@ -269,7 +238,6 @@ pub fn run_step_command(
         branches: &u.branches,
         answers,
     });
-    let git = Git::find().map_err(wrap_error_before_call)?;
     // `gh` is looked for only where a pull request is read. Where it is missing,
     // the session is asked for the pull request, and the call does not fail.
     let repo_state =
@@ -286,7 +254,7 @@ pub fn run_step_command(
             }
         };
 
-    // 5. send the call
+    // 4. send the call
     let request = StepRequest {
         stage: c.stage,
         target: c.target,
@@ -297,7 +265,7 @@ pub fn run_step_command(
         capabilities: caller.agent.capabilities(),
         subagent_wait_method: caller.agent.subagent_wait_method(),
         main_worktree: location.main_worktree.as_path().to_path_buf(),
-        working_folder: folder.to_path_buf(),
+        working_folder: i.folder.to_path_buf(),
         worktree: PathBuf::from(location.worktree.as_str()),
         repository_display_name: location.repository_display_name().to_owned(),
     };

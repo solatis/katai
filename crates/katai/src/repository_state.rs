@@ -5,6 +5,7 @@
 //! a module of their own, which reads nothing itself.
 
 use std::collections::BTreeMap;
+use std::error::Error;
 use std::fmt;
 
 use jiff::Timestamp;
@@ -33,6 +34,8 @@ impl fmt::Display for NotABranchName {
         )
     }
 }
+
+impl Error for NotABranchName {}
 
 /// The name of a branch. git decides whether a repository can have it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

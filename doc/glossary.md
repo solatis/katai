@@ -104,3 +104,7 @@ the merge order, and they are not repeated here.
 - **Context** (code): the values that something is given for one call and that do not
   change, where the word before it says who is given them.
   - Example: `StepContext` is given to a step.
+- **Input** (code): what was read in order to compute a result, where the word before
+  it says for what.
+  - Example: a command makes its `CommandContext` from a `CommandInput`.
+  - Not used: "context", which is given to the code that computes.

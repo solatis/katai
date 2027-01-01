@@ -5,16 +5,20 @@
 use super::*;
 use crate::adapter::CodingAgent;
 use crate::client::tests::{make_unit_at_step, recorded_files, serve_on, write_plan};
+use crate::command_context::NoCallingSession;
 use crate::event::{BriefStatus, StepInvoked, WorkItem};
 use crate::event_store::messages::join_all_tasks;
 use crate::event_store::tests::started;
 use crate::files::{
-    MainWorktreePath, WorkUnitKey, repository_folder_name, resolve_folder, work_unit_folder,
+    KataiPaths, MainWorktreePath, WorkUnitKey, repository_folder_name, resolve_folder,
+    work_unit_folder,
 };
+use crate::programs::Git;
 use crate::repository_location::NotARepository;
 use crate::repository_location::tests::{add_worktree, make_repository, run_git};
 use crate::server::ErrorResponse;
 use crate::server::tests::{BIND_ANY_PORT, Serving, a_home};
+use crate::session::CallingSession;
 use crate::slug::Slug;
 use crate::stage_calls::tests::{
     WORK_ITEM_A_OPTIONS, a_time, append_changed_step, commands_in, log_lines, owned_options,
@@ -29,6 +33,7 @@ use crate::workflow::WorkflowStage;
 use proptest::prelude::*;
 use proptest::sample::Index;
 use std::fs;
+use std::path::Path;
 use tempfile::TempDir;
 use tokio::runtime::Runtime;
 
@@ -139,7 +144,12 @@ impl Scene {
             work_unit_number: number,
             options: options.to_vec(),
         };
-        run_step_command(&self.f, folder, Some(caller), c, Timestamp::now())
+        let i = CommandInput {
+            paths: &self.f,
+            folder,
+            caller: Some(caller),
+        };
+        run_step_command(&i, c, Timestamp::now())
     }
 
     /// Returns the lines of the log of unit 1 after the first `count`, each parsed.
@@ -445,7 +455,12 @@ fn each_mistake_around_a_call_gives_its_own_error_and_writes_nothing() {
         work_unit_number: None,
         options: Vec::new(),
     };
-    let without_session = before_call(run_step_command(&scene.f, &scene.main, None, c, a_time()));
+    let i = CommandInput {
+        paths: &scene.f,
+        folder: &scene.main,
+        caller: None,
+    };
+    let without_session = before_call(run_step_command(&i, c, a_time()));
     assert!(
         without_session.is::<NoCallingSession>(),
         "{without_session:?}"

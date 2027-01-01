@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::event::CommitId;
 use crate::programs::{Git, GitQueryError, ProgramExecutionError};
-use crate::repository_location::{parse_worktree_list, read_worktree_list};
+use crate::repository_location::{ORIGIN_BRANCH_PREFIX, parse_worktree_list, read_worktree_list};
 use crate::repository_state::BranchName;
 use crate::typed_key::TextSerializable as _;
 
@@ -16,6 +16,8 @@ mod tests;
 /// The exit status of a query that git understood and whose answer is that
 /// there is no such commit. Another failure has another status.
 const NO_SUCH_COMMIT: i32 = 1;
+/// The start of the full reference of a local branch.
+const LOCAL_BRANCH_PREFIX: &str = "refs/heads/";
 
 /// Runs a query of git that prints the id of one commit, or ends with
 /// `NO_SUCH_COMMIT`.
@@ -55,6 +57,38 @@ pub fn find_commit(
         &commit,
     ];
     read_commit_id(git, folder, &arguments)
+}
+
+/// Returns the commit of the branch `name` of `origin` as of the last fetch, or
+/// `None` where `origin` has no such branch.
+pub fn find_origin_branch_commit(
+    git: &Git,
+    folder: &Path,
+    name: &BranchName,
+) -> Result<Option<CommitId>, GitQueryError> {
+    let reference = format!("{ORIGIN_BRANCH_PREFIX}{}", name.to_text());
+    find_commit(git, folder, &reference)
+}
+
+/// Returns the commit of the local branch `name`, or `None` where there is no
+/// such branch.
+pub fn find_local_branch_commit(
+    git: &Git,
+    folder: &Path,
+    name: &BranchName,
+) -> Result<Option<CommitId>, GitQueryError> {
+    let reference = format!("{LOCAL_BRANCH_PREFIX}{}", name.to_text());
+    find_commit(git, folder, &reference)
+}
+
+/// The branch that the whole unit goes into, such as `main`, and its commit. The
+/// `base_branch` of a plan can be another one: the branch of the work item
+/// below.
+pub struct WorkUnitBaseBranch {
+    pub name: BranchName,
+    /// The commit of `origin/<name>`, or of the local branch where the remote
+    /// has none.
+    pub commit: CommitId,
 }
 
 /// Returns the newest commit that both `a` and `b` hold, or `None` where they
@@ -294,7 +328,7 @@ pub struct Worktree {
 
 /// Takes the name of a branch from its full reference, as `refs/heads/feed`.
 fn parse_branch_reference(reference: &str) -> Option<BranchName> {
-    BranchName::parse(reference.trim_end().strip_prefix("refs/heads/")?)
+    BranchName::parse(reference.trim_end().strip_prefix(LOCAL_BRANCH_PREFIX)?)
 }
 
 /// Returns the branch that is in a rebase in the worktree `worktree`, or `None`
