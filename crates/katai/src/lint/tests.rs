@@ -716,6 +716,18 @@ fn a_file_that_was_not_checked_is_named() {
 }
 
 #[test]
+fn katai_passes_its_own_linter() {
+    let git = Git::find().unwrap();
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    // The untracked folders that a developer has beside these do not count.
+    let paths = ["AGENTS.md", ".github", "doc", "skills", "stages", "crates"];
+    let input = LintInput::Paths(paths.map(PathBuf::from).to_vec());
+    let report = lint(&git, &repository, &input).unwrap();
+    assert_eq!(report.diagnostics, []);
+    assert_eq!(report.unchecked_files, [] as [PathBuf; 0]);
+}
+
+#[test]
 fn the_tables_of_a_plan_are_those_of_the_stages_document() {
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let document = fs::read_to_string(repository.join("doc/stages.md")).unwrap();
