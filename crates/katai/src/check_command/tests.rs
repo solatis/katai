@@ -1459,7 +1459,13 @@ const FOLLOW_UP_INPUT_ROWS: &[TriggerRow] = &[
     TriggerRow {
         name: "the reader of repairs gets what they took out and each definition that they name",
         run: |s| {
-            make_stack(s);
+            let [_, tip] = make_stack(s).lower;
+            s.git_in_worktree(&["switch", "-q", "low"]);
+            for folder in ["first", "fourth", "second"] {
+                s.commit(&format!("{folder}/many.rs"), "fn many() {}\n");
+            }
+            s.rebase("up", tip.as_str(), "low");
+            s.commit("third/many.rs", "fn many() {}\n");
             for sample in &DEFINITION_SAMPLES {
                 let text = format!("{}\n\n{}\n", sample.definition, sample.next);
                 s.commit(sample.path, &text);
@@ -1473,7 +1479,7 @@ const FOLLOW_UP_INPUT_ROWS: &[TriggerRow] = &[
 
             fs::remove_file(s.worktree.join("gone.rs")).unwrap();
             let calls = DEFINITION_SAMPLES.map(|sample| sample.call).join("\n");
-            s.commit("calls", &format!("{calls}\nnot_there(1)\n"));
+            s.commit("calls", &format!("{calls}\nnot_there(1)\nmany()\n"));
             let review = "# The review\n\n## How it works\n\nIt pages.\n\n```sh\n# a comment\n```\n\n## Not acted on\n\nA rest.\n";
             write_file(&artifacts_folder(&s.unit_folder()), "a-review.md", review);
 
@@ -1486,6 +1492,13 @@ const FOLLOW_UP_INPUT_ROWS: &[TriggerRow] = &[
                 assert!(!input.contains(sample.next), "{} in {input}", sample.path);
             }
             assert!(input.contains("`not_there`"), "{input}");
+            // Three of the four stand there. The one in a file that the work item changes is
+            // among them, although its path comes last.
+            assert_eq!(input.matches("/many.rs:1-1`").count(), 3, "{input}");
+            assert!(input.contains("`third/many.rs:1-1`"), "{input}");
+            let cut =
+                "katai shows 3 definitions of each of these names, and there are more: `many`.";
+            assert!(input.contains(cut), "{input}");
             assert!(
                 input.contains("It pages.\n\n```sh\n# a comment\n```"),
                 "{input}"

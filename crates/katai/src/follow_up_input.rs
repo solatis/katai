@@ -213,6 +213,8 @@ struct Definition {
 /// The functions, tests and types that the changed lines name.
 struct NamedDefinitions {
     definitions: Vec<Definition>,
+    /// The names that have more definitions than `definitions` holds.
+    incomplete: Vec<String>,
     /// The names of functions of which katai found no definition.
     missing: Vec<String>,
 }
@@ -250,6 +252,7 @@ fn read_definitions(
     }
 
     let mut definitions = Vec::new();
+    let mut incomplete = Vec::new();
     for (name, paths) in &paths_by_name {
         let mut of_name = Vec::new();
         for (_, path) in paths.iter().take(MAX_DEFINITIONS_PER_NAME) {
@@ -267,6 +270,10 @@ fn read_definitions(
                     }),
             );
         }
+        // Each path has one definition at least, and a file can have several.
+        if paths.len().max(of_name.len()) > MAX_DEFINITIONS_PER_NAME {
+            incomplete.push((*name).to_owned());
+        }
         of_name.truncate(MAX_DEFINITIONS_PER_NAME);
         definitions.extend(of_name);
     }
@@ -278,6 +285,7 @@ fn read_definitions(
         .collect();
     Ok(NamedDefinitions {
         definitions,
+        incomplete,
         missing,
     })
 }
@@ -537,10 +545,14 @@ pub fn compose_plan_follow_up_input(plan: &str, diff: &str) -> String {
 /// Returns the part of the input on the definitions `n`, or nothing where the changed lines
 /// name none.
 fn format_named_definitions(n: &NamedDefinitions) -> Vec<String> {
+    let format_names = |names: &[String]| -> String {
+        let names: Vec<_> = names.iter().map(|name| format!("`{name}`")).collect();
+        names.join(", ")
+    };
     let mut parts = Vec::new();
     if !n.definitions.is_empty() {
         parts.push(
-            "## What the changed lines name\n\nEach function, test and type stands here whole, as it is now."
+            "## What the changed lines name\n\nThese are the functions, tests and types as they are now. katai finds the end of each one by its indentation, so one with a text of several lines in it can be cut off. Open the file where the end is missing."
                 .to_owned(),
         );
         parts.extend(n.definitions.iter().map(|d| {
@@ -552,11 +564,16 @@ fn format_named_definitions(n: &NamedDefinitions) -> Vec<String> {
             )
         }));
     }
+    if !n.incomplete.is_empty() {
+        parts.push(format!(
+            "katai shows {MAX_DEFINITIONS_PER_NAME} definitions of each of these names, and there are more: {}.",
+            format_names(&n.incomplete)
+        ));
+    }
     if !n.missing.is_empty() {
-        let names: Vec<_> = n.missing.iter().map(|name| format!("`{name}`")).collect();
         parts.push(format!(
             "katai found no definition of these names that the changed lines have: {}.",
-            names.join(", ")
+            format_names(&n.missing)
         ));
     }
     parts
