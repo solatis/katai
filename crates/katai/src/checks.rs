@@ -41,7 +41,8 @@ pub struct CheckTaskContext<'a> {
     pub work_item: &'a Slug,
     /// The saved text that the reader reads first.
     pub input: &'a Path,
-    /// Where the reader opens the code: the reader worktree, or for a plan the
+    /// Where the reader opens the code. For a change it is the reader worktree, which
+    /// katai makes for its readers and in which nobody works. For a plan it is the
     /// main worktree, whose files the reader reads at `commit`.
     pub worktree: &'a Path,
     pub commit: &'a CommitId,
@@ -54,8 +55,8 @@ pub struct CheckTaskContext<'a> {
     pub local_note: Option<&'a Path>,
 }
 
-/// A check that a reader makes. The commands get the checks as a value, so a
-/// check belongs to no stage.
+/// A check that a reader makes. It is no part of the definition of a stage, because
+/// the call of `katai check prepare` names no stage.
 pub struct CheckDefinition {
     /// The name in `--check`, in the names of the files and in the events. It has
     /// the form of a `Slug`.
@@ -69,7 +70,9 @@ pub struct CheckDefinition {
     pub task: fn(&CheckTaskContext) -> String,
 }
 
-/// The checks that katai has.
+/// The checks that katai has. Temporary: the list is empty until the first
+/// `CheckDefinition` of katai is written. Until then `katai check prepare` refuses
+/// every name.
 pub const CHECKS: &[CheckDefinition] = &[];
 
 /// The keys of the lines of a task's header, in their order.
@@ -129,7 +132,8 @@ pub struct CheckTaskPaths {
     pub task: PathBuf,
     /// The copy of the plan or of the diff that the reader reads.
     pub input: PathBuf,
-    /// Where the answer goes. The file is not there before the first answer.
+    /// Where the answer goes. The file is not there before the first answer, and a
+    /// second answer to the task is added below the first one.
     pub answer: PathBuf,
 }
 
@@ -260,6 +264,8 @@ pub fn read_check_task(path: PathBuf) -> Result<Option<CheckTask>, FileError> {
     let Some(answer_path) = answer_path_of_task(&path) else {
         return Ok(None);
     };
+    // The path can come from the command line of a reader, which can name a file that
+    // is not there. Such a path is as little a task as a file without a header.
     let task = read_file(&path)?.unwrap_or_default();
     let Some(header) = parse_check_task_header(&String::from_utf8_lossy(&task)) else {
         return Ok(None);
@@ -273,8 +279,9 @@ pub fn read_check_task(path: PathBuf) -> Result<Option<CheckTask>, FileError> {
     }))
 }
 
-/// Reads the tasks of `work_item` from the folder `checks`, sorted by the path of
-/// the task. A file whose header does not read is passed over.
+/// Reads the tasks of `work_item` from the folder `checks`. They are sorted by their
+/// paths as text, only so that each call lists them in the same order. A file whose
+/// header does not read is passed over.
 pub fn read_check_tasks(checks: &Path, work_item: &Slug) -> Result<Vec<CheckTask>, FileError> {
     let mut names = Vec::new();
     collect_file_paths(checks, "", &mut names)?;
@@ -308,7 +315,8 @@ pub fn count_findings(tasks: &[CheckTask]) -> CheckFindingCounts {
 }
 
 /// Returns the lines that name what is open in `tasks`: the count, each answer file
-/// with the numbers of its open findings, and each closing line that closes nothing.
+/// with the numbers of its open findings, and each line below `## Closed` that was to
+/// close a finding and closes none.
 pub fn format_open_findings(tasks: &[CheckTask]) -> Vec<String> {
     let counts = count_findings(tasks);
     // The line stands also where nothing is open, because silence would look like a
@@ -318,6 +326,8 @@ pub fn format_open_findings(tasks: &[CheckTask]) -> Vec<String> {
     } else {
         format!("Open findings: {} of {}.", counts.open(), counts.total())
     }];
+    // These lines are sentences and no list entries. They stand below the whole list, so
+    // that they do not cut it in two.
     let mut unknown = Vec::new();
     for t in tasks {
         let Some(answer) = &t.answer else { continue };
@@ -350,9 +360,9 @@ fn folders_in(path: &str) -> impl Iterator<Item = &str> {
     path.match_indices('/').map(|(i, _)| &path[..=i])
 }
 
-/// Returns those of `tracked` that tell an agent how to work on `touched`, which
-/// are files and folders with a `/` at their end: those of the root first, then
-/// those of each folder on the way down.
+/// Returns the files among `tracked` that tell an agent how to work on `touched`. An
+/// entry of `touched` is the path of a file, or that of a folder with a `/` at its end.
+/// The files of the root come first, and then those of each folder on the way down.
 pub fn find_instruction_files(tracked: &[String], touched: &[String]) -> Vec<String> {
     let tracked: BTreeSet<&str> = tracked.iter().map(String::as_str).collect();
     // A folder sorts before the folders below it, because its path is the start
@@ -380,7 +390,9 @@ pub fn find_paths_named_in(text: &str, tracked: &[String]) -> Vec<String> {
     let folders = tracked.iter().flat_map(|p| folders_in(p));
     let paths: BTreeSet<&str> = files.chain(folders).collect();
     // `a/b.rs` is named neither by `c/a/b.rs` nor by `c-a/b.rs`, so a path counts
-    // only where no longer path can end with it.
+    // only where no longer path can end with it. A longer path may start with it, as
+    // `a/b.rs.bak`, because that one lies in the same folder, and only the folders
+    // decide which instruction files a reader gets.
     let is_path_start = |i: usize| {
         !text[..i].ends_with(|c: char| c.is_alphanumeric() || matches!(c, '/' | '.' | '-' | '_'))
     };
