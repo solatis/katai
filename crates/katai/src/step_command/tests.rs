@@ -229,8 +229,9 @@ proptest! {
         let mut step = String::new();
         // The last step is `Handover` in a seeded unit, which waits for a stage, and
         // else `Report`. The bound only ends a walk that never reaches it, so it is
-        // no exact count. After the drawn turns a walk needs fewer: `Ask`, `Work`,
-        // `Show` and `Reply` for each work item, then `Report` and `Handover`.
+        // no exact count. After the drawn turns a walk needs the four steps `Ask`,
+        // `Work`, `Show` and `Reply` for each work item, then `Report` and `Handover`.
+        // The bound has five for each work item, so that it is never too small.
         for i in 0..=turns.len() + 5 * work_item_count + 2 {
             let (target, mut options) =
                 read_command(&command, Some(1), &Slug::parse("a").unwrap());
@@ -255,6 +256,8 @@ proptest! {
                 // of the run.
                 if i == 0 {
                     let unit_folder = work_unit_folder(scene.f.data_folder(), &scene.unit);
+                    // The unit's folder is `work_units/<number>` in the folder that the
+                    // data folder has for the repository.
                     let repository_folder = unit_folder.ancestors().nth(2).unwrap();
                     for named in [
                         format!("`{}`", resolved(worktree)),
