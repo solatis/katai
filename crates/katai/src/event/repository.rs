@@ -3,9 +3,9 @@ use serde::{Deserialize, Serialize};
 use super::{Event, EventKind, FIRST_VERSION, KindVersion, NoPreviousVersion, RootLog};
 use crate::files::MainWorktreePath;
 
-/// A command started something in a repository for the first time (ADR-23).
-/// Where the root log has several of these events for one main worktree, the
-/// first counts.
+/// A command started something in a repository, such as a unit, for the first time
+/// (ADR-23). Two commands that run at once can both find the repository unrecorded, and
+/// the root log then has two of these events for one main worktree. The first counts.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RepositorySeen {
