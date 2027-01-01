@@ -22,7 +22,10 @@ use crate::programs::{Git, GitQueryError};
 use crate::steps::format::join_parts;
 
 /// The words that stand before the name in a definition, in the languages that have such a
-/// word. In C and Java a function has none, so katai does not find it.
+/// word. katai finds a definition by them and its end by the indentation, which works in
+/// each of these languages. A parser for each one would be a large dependency for one text.
+/// katai does not find a function of C or Java, which has no such word, nor a test of
+/// JavaScript such as `test("opens the page", ...)`, which has a text in place of a name.
 const DEFINITION_WORDS: [&str; 14] = [
     "class",
     "const",
@@ -228,20 +231,15 @@ fn format_definition_pattern() -> String {
     )
 }
 
-/// Reads the definitions of `names` from the files at `commit`. Of a name with many
-/// definitions, those in `changed_paths` come first.
-fn read_definitions(
-    git: &Git,
-    folder: &Path,
-    commit: &CommitId,
+/// Returns for each of `names` that one of the lines `found` defines the paths of the files
+/// with such a line. Those in `changed_paths` come first.
+fn group_paths_by_name<'a>(
+    found: &'a [FileLine],
     names: &ChangedNames,
     changed_paths: &BTreeSet<String>,
-) -> Result<NamedDefinitions, ChecksReportError> {
-    let found = search_lines_at_commit(git, folder, commit, &format_definition_pattern())
-        .map_err(ChecksReportError::Git)?;
-    // The paths of each name, those of the changed files first.
+) -> BTreeMap<&'a str, Vec<&'a str>> {
     let mut paths_by_name: BTreeMap<&str, BTreeSet<(bool, &str)>> = BTreeMap::new();
-    for FileLine { path, text } in &found {
+    for FileLine { path, text } in found {
         if let Some(name) = parse_defined_name(text).filter(|name| names.words.contains(*name)) {
             let is_unchanged = !changed_paths.contains(path);
             paths_by_name
@@ -250,18 +248,29 @@ fn read_definitions(
                 .insert((is_unchanged, path));
         }
     }
+    paths_by_name
+        .into_iter()
+        .map(|(name, paths)| (name, paths.into_iter().map(|(_, path)| path).collect()))
+        .collect()
+}
 
+/// Selects the definitions that the input shows. `paths_by_name` is what
+/// `group_paths_by_name` returns, `texts` has the files by their paths, and `called` are the
+/// names that are most likely functions.
+fn select_definitions(
+    paths_by_name: &BTreeMap<&str, Vec<&str>>,
+    texts: &BTreeMap<&str, String>,
+    called: &BTreeSet<String>,
+) -> NamedDefinitions {
     let mut definitions = Vec::new();
     let mut incomplete = Vec::new();
-    for (name, paths) in &paths_by_name {
+    for (name, paths) in paths_by_name {
         let mut of_name = Vec::new();
-        for (_, path) in paths.iter().take(MAX_DEFINITIONS_PER_NAME) {
-            let bytes =
-                read_file_at_commit(git, folder, commit, path).map_err(ChecksReportError::Git)?;
-            let text = String::from_utf8_lossy(&bytes.unwrap_or_default()).into_owned();
+        for path in paths.iter().take(MAX_DEFINITIONS_PER_NAME) {
+            let text = &texts[path];
             let file_lines: Vec<&str> = text.lines().collect();
             of_name.extend(
-                find_definitions(&text, name)
+                find_definitions(text, name)
                     .into_iter()
                     .map(|lines| Definition {
                         path: (*path).to_owned(),
@@ -277,17 +286,44 @@ fn read_definitions(
         of_name.truncate(MAX_DEFINITIONS_PER_NAME);
         definitions.extend(of_name);
     }
-    let missing = names
-        .called
+    let missing = called
         .iter()
         .filter(|name| !paths_by_name.contains_key(name.as_str()))
         .cloned()
         .collect();
-    Ok(NamedDefinitions {
+    NamedDefinitions {
         definitions,
         incomplete,
         missing,
-    })
+    }
+}
+
+/// Reads the definitions of `names` from the files at `commit`. Of a name with many
+/// definitions, those in `changed_paths` come first.
+fn read_definitions(
+    git: &Git,
+    folder: &Path,
+    commit: &CommitId,
+    names: &ChangedNames,
+    changed_paths: &BTreeSet<String>,
+) -> Result<NamedDefinitions, ChecksReportError> {
+    let found = search_lines_at_commit(git, folder, commit, &format_definition_pattern())
+        .map_err(ChecksReportError::Git)?;
+    let paths_by_name = group_paths_by_name(&found, names, changed_paths);
+    let shown = paths_by_name
+        .values()
+        .flat_map(|paths| paths.iter().take(MAX_DEFINITIONS_PER_NAME));
+    let mut texts = BTreeMap::new();
+    for path in shown {
+        if !texts.contains_key(path) {
+            let bytes =
+                read_file_at_commit(git, folder, commit, path).map_err(ChecksReportError::Git)?;
+            // A path that is no UTF-8 was changed when it was read, so git finds no file there.
+            let text = String::from_utf8_lossy(&bytes.unwrap_or_default()).into_owned();
+            texts.insert(*path, text);
+        }
+    }
+    Ok(select_definitions(&paths_by_name, &texts, &names.called))
 }
 
 /// The heading of the part of a review that explains how the change works.
@@ -330,14 +366,19 @@ struct FollowUpCommit {
     is_new: bool,
 }
 
+/// What git compares of a work item from before a rebase with what is there now.
+struct RebaseComparison {
+    /// The diff of what lies below the work item.
+    changed_below: String,
+    /// The output of `git range-diff` on the commits of the work item.
+    range_diff: String,
+}
+
 /// What the reader gets beside the commits where the work item was rebased onto a changed
 /// one.
 struct RebaseParts {
-    /// The output of `git range-diff`, or `None` where git has removed the old commits.
-    range_diff: Option<String>,
-    /// The diff of what lies below the work item, from before the rebase to now, or `None`
-    /// where git has removed the old commit.
-    changed_below: Option<String>,
+    /// `None` where git has removed the commits from before the rebase.
+    comparison: Option<RebaseComparison>,
     /// A sentence for each thing that git could not say.
     gaps: Vec<String>,
 }
@@ -397,8 +438,7 @@ fn read_rebase_parts(
                 .to_owned(),
         );
         return Ok(RebaseParts {
-            range_diff: None,
-            changed_below: None,
+            comparison: None,
             gaps,
         });
     }
@@ -415,14 +455,12 @@ fn read_rebase_parts(
         );
         read_diff(git, folder, old_point, new_point)?
     };
+    let (old_range, new_range) = ((old_point, old_head), (new_point, &current.head));
     Ok(RebaseParts {
-        range_diff: Some(read_range_diff(
-            git,
-            folder,
-            (old_point, old_head),
-            (new_point, &current.head),
-        )?),
-        changed_below: Some(changed_below),
+        comparison: Some(RebaseComparison {
+            changed_below,
+            range_diff: read_range_diff(git, folder, old_range, new_range)?,
+        }),
         gaps,
     })
 }
@@ -584,25 +622,24 @@ fn format_named_definitions(n: &NamedDefinitions) -> Vec<String> {
 
 /// Returns the parts of the input on a rebase.
 fn format_rebase_parts(r: &RebaseParts) -> Vec<String> {
-    let changed_below = r.changed_below.as_ref().map(|diff| {
-        format!(
+    let mut parts = Vec::new();
+    if let Some(c) = &r.comparison {
+        parts.push(format!(
             "## What changed below the work item\n\nThis is the diff of the files of the work items below, from what lay there before the rebase to what lies there now.\n\n{}",
-            format_block("diff", diff)
-        )
-    });
-    let range_diff = r.range_diff.as_ref().map(|text| {
-        format!(
+            format_block("diff", &c.changed_below)
+        ));
+        parts.push(format!(
             "## The commits before and after the rebase\n\n`git range-diff` compares them. A `=` says that the two commits have the same diff, and not that the commit is still right.\n\n{}",
-            format_block("text", text)
-        )
-    });
-    let gaps = (!r.gaps.is_empty())
-        .then(|| format!("## What git could not say\n\n{}", r.gaps.join("\n\n")));
-    changed_below
-        .into_iter()
-        .chain(range_diff)
-        .chain(gaps)
-        .collect()
+            format_block("text", &c.range_diff)
+        ));
+    }
+    if !r.gaps.is_empty() {
+        parts.push(format!(
+            "## What git could not say\n\n{}",
+            r.gaps.join("\n\n")
+        ));
+    }
+    parts
 }
 
 /// Composes what the follow-up read of a change gets from its parts.
