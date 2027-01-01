@@ -809,6 +809,22 @@ fn katai_passes_its_own_linter() {
 }
 
 #[test]
+fn each_cited_title_stands_in_its_file() {
+    let standards = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/katai-standards");
+    // One of the lint rules for each citation.
+    for rule in [
+        LintRule::DeadLink,
+        LintRule::WrongRecordNumber,
+        LintRule::MissingIndexRow,
+        LintRule::InvalidCommentStepList,
+    ] {
+        let (file, title) = rule.citation().unwrap();
+        let text = fs::read_to_string(standards.join(file)).unwrap();
+        assert!(text.contains(&format!("- **{title}.**")), "{file}: {title}");
+    }
+}
+
+#[test]
 fn the_tables_of_a_plan_are_those_of_the_stages_document() {
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let document = fs::read_to_string(repository.join("doc/stages.md")).unwrap();
