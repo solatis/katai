@@ -532,7 +532,9 @@ fn select_changed_folder_index_diagnostics(
 
 /// Returns the path of `path` from `folder`, a folder above it, with forward slashes.
 fn path_from(folder: &Path, path: &Path) -> String {
-    let below = path.strip_prefix(folder).unwrap_or(path);
+    let below = path
+        .strip_prefix(folder)
+        .expect("each caller passes a path below the folder");
     let names: Vec<_> = below.iter().map(|name| name.to_string_lossy()).collect();
     names.join("/")
 }
@@ -588,7 +590,7 @@ fn check_file(
         }
         FileKind::Source(s) => check_source(known.git, file, s, &text, change)?,
         FileKind::UnknownSource => return Ok(None),
-        FileKind::Other => Vec::new(),
+        FileKind::Other => unreachable!("a file of another kind returns before its text is read"),
     };
     Ok(Some(diagnostics))
 }

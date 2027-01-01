@@ -109,9 +109,10 @@ pub fn check_folder_index(
     // 1. read the rows
     let mut rows: Vec<(usize, &str)> = Vec::new();
     for row in &table.rows {
-        let Some(cell) = row.cells.first() else {
-            continue;
-        };
+        let cell = row
+            .cells
+            .first()
+            .expect("a row has a cell for each column, and an index has three columns");
         // A repository can write the name of a file as a link or as plain text.
         let plain = cell.code_spans.is_empty().then_some(&cell.text);
         let paths = cell.code_spans.iter().chain(plain);
