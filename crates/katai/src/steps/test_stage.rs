@@ -758,6 +758,8 @@ fn work_items_with_status(
     cx: &StepContext,
     new_status: fn(Option<WorkItemStatus>) -> WorkItemStatus,
 ) -> WorkItems {
+    // The summary has each work item with its latest status alone, and `u.work_items`
+    // has all its statuses.
     let mut work_items = u.summary().work_items;
     if work_items.is_empty() {
         let of_run = work_items_of_run(cx).iter().cloned();
