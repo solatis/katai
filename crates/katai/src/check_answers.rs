@@ -1,5 +1,6 @@
-//! The findings in the answers to a check and the lines that close them, as the
-//! answer file of a task holds them. The module works on texts alone.
+//! The findings in the answers to a check and the lines that close them, as an
+//! answer file holds them. Each task, which is the file that tells a reader what to
+//! check, has one answer file. The module works on texts alone.
 //!
 //! An answer file is a list of blocks, one per answer, and a new one only ever
 //! goes to the end. Whoever closes a finding writes a line below `## Closed`:
@@ -52,8 +53,9 @@ pub enum FindingStatus {
     /// No line closes it.
     Open,
     /// Its last closing line is `question`. The finding is open until a second
-    /// line says what the owner's answer led to. For what has to run it counts as
-    /// closed, so that no check waits for the owner (ADR-18).
+    /// line says what the owner's answer led to. Only where katai decides which
+    /// checks have to run does it count as closed, so that no check waits for the
+    /// owner (ADR-18).
     AwaitingOwner,
     /// `commit` is what its closing line names, as it was written there.
     Closed { commit: Option<String> },
@@ -114,8 +116,9 @@ struct UnfencedLines<'a> {
     open_fence: Option<usize>,
 }
 
-/// Lists the lines of `text` outside fenced blocks. A reader quotes code in such
-/// blocks, and a quoted line can look like a finding or a heading.
+/// Lists the lines of `text` outside fenced blocks. The reader, which is the
+/// subagent that wrote the answer, quotes code in such blocks, and a quoted line can
+/// look like a finding or a heading.
 fn list_unfenced_lines(text: &str) -> UnfencedLines<'_> {
     let mut lines = Vec::new();
     let mut open_fence: Option<(usize, Fence)> = None;
@@ -158,7 +161,8 @@ fn parse_number_range(text: &str) -> Option<RangeInclusive<u32>> {
 }
 
 /// Says whether `text` is the id of a commit, in full or abbreviated as
-/// `git log --oneline` prints it, which is to seven digits or more.
+/// `git log --oneline` prints it, which is to seven digits or more. In full it has
+/// 40 digits, or 64 in a repository that uses SHA-256.
 fn is_commit(text: &str) -> bool {
     (7..=64).contains(&text.len()) && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
@@ -205,6 +209,8 @@ fn split_answer_file(text: &str) -> (Vec<u32>, Vec<(usize, &str)>) {
     let mut part = AnswerFilePart::Other;
     let mut findings = Vec::new();
     let mut closing_lines = Vec::new();
+    // A block without an end would hide the lines below it. `parse_check_answer`
+    // refuses an answer with one, so no answer brings one into the file.
     for (number, line) in list_unfenced_lines(text).lines {
         if line.starts_with("## ") {
             part = match line.trim_end() {
@@ -233,15 +239,18 @@ pub fn parse_answer_file(text: &str) -> CheckAnswerFile {
     // 1. We go over the lines outside fenced blocks and keep the findings and the
     //    closing lines. The last heading says which of the two a line can be.
     // 2. We apply the closing lines in the order of the file, so that the last one
-    //    of a finding counts. We need all findings before that, because a line can
-    //    close a finding of a later answer: whoever closes findings may add to the
-    //    first list.
+    //    of a finding counts. We need all findings before that, because whoever
+    //    closes a finding of the second answer may write the line below the
+    //    `## Closed` of the first one, which stands above that finding.
 
     // 1. go over the lines
     let (numbers, closing_lines) = split_answer_file(text);
 
     // 2. apply the closing lines
     let known: BTreeSet<u32> = numbers.iter().copied().collect();
+    // A range is known where as many findings lie in it as it has numbers. We do not
+    // look each number up, because a typing error can make a range of billions. The
+    // length of the longest range is one more than a `u32` can hold.
     let is_known = |range: &RangeInclusive<u32>| {
         let length = u64::from(range.end() - range.start()) + 1;
         known.range(range.clone()).count() as u64 == length
@@ -266,7 +275,9 @@ pub fn parse_answer_file(text: &str) -> CheckAnswerFile {
             }
             // Neither a form that the rules do not have nor a number that no
             // finding has closes anything. A finding would otherwise count as
-            // closed by a typing error.
+            // closed by a typing error. A line with one unknown number closes none
+            // of its findings, because `1, 33` can be meant as `1, 3`, and whoever
+            // wrote the line has to look at it again.
             _ => file.unknown_closing_lines.push(UnknownClosingLine {
                 line,
                 text: text.to_owned(),
@@ -324,6 +335,7 @@ impl fmt::Display for CheckAnswerParseError {
 impl Error for CheckAnswerParseError {}
 
 /// One answer that katai could read: numbered findings, or the line `no findings`.
+/// Where it has both, the findings count.
 #[derive(Debug, PartialEq, Eq)]
 pub struct CheckAnswer {
     /// The text without a heading `## Findings` of the reader, because
@@ -350,8 +362,22 @@ fn is_list_entry(line: &str) -> bool {
             .is_some_and(|text| !text.starts_with(|c: char| c.is_ascii_digit()))
 }
 
-/// Checks the form of the answer `bytes`.
+/// Checks the form of the answer `bytes`, and returns the answer as a file of answers
+/// takes it. Fails with the first thing that is wrong with its form.
 pub fn parse_check_answer(bytes: &[u8]) -> Result<CheckAnswer, CheckAnswerParseError> {
+    // We refuse what katai could not read back from the file later, and keep the rest
+    // as the reader wrote it.
+    //
+    // 1. We read the bytes as text and find the lines outside fenced blocks, because
+    //    only those can be a heading or a finding.
+    // 2. We go over these lines. We note where each finding starts and where the
+    //    heading of the findings ends, and refuse a heading or an entry that has no
+    //    place there.
+    // 3. We refuse an answer without a result.
+    // 4. We cut off the heading and the blank lines around the text, and count the
+    //    starts of the findings from the first line that is left.
+
+    // 1. read the text
     let text = decode_utf8(Some(bytes)).map_err(|e| match e {
         ParseError::NotUtf8 { line } => CheckAnswerParseError::NotUtf8 { line },
         e => unreachable!("the decoding of a text fails only with `NotUtf8`, and not with: {e}"),
@@ -361,7 +387,10 @@ pub fn parse_check_answer(bytes: &[u8]) -> Result<CheckAnswer, CheckAnswerParseE
         return Err(CheckAnswerParseError::OpenFence { line });
     }
 
+    // 2. go over the lines
     let is_first = |number| text.lines().take(number - 1).all(|l| l.trim().is_empty());
+    // How many lines of the text end with the heading `## Findings`: none where the
+    // reader wrote no heading.
     let mut heading_end = 0;
     let mut is_in_notes = false;
     let mut says_no_findings = false;
@@ -371,7 +400,8 @@ pub fn parse_check_answer(bytes: &[u8]) -> Result<CheckAnswer, CheckAnswerParseE
             match line.trim_end() {
                 FINDINGS_HEADING if is_first(number) => heading_end = number,
                 NOTES_HEADING if !is_in_notes => is_in_notes = true,
-                // A finding below any other heading would never be open.
+                // `parse_answer_file` reads findings only below `## Findings`, so one
+                // below any other heading would be lost once it is in the file.
                 _ => {
                     return Err(CheckAnswerParseError::UnexpectedHeading {
                         line: number,
@@ -389,11 +419,14 @@ pub fn parse_check_answer(bytes: &[u8]) -> Result<CheckAnswer, CheckAnswerParseE
             says_no_findings |= line.trim_end() == NO_FINDINGS_LINE;
         }
     }
+
+    // 3. refuse an answer without a result
     // An answer that broke off would otherwise look like a check that found nothing.
     if finding_lines.is_empty() && !says_no_findings {
         return Err(CheckAnswerParseError::MissingFindings);
     }
 
+    // 4. cut off the heading and the blank lines
     let is_blank = |line: &&str| line.trim().is_empty();
     let blank_count = text.lines().skip(heading_end).take_while(is_blank).count();
     let start = heading_end + blank_count;
@@ -403,6 +436,8 @@ pub fn parse_check_answer(bytes: &[u8]) -> Result<CheckAnswer, CheckAnswerParseE
     }
     Ok(CheckAnswer {
         text: kept.join("\n"),
+        // The numbers of the lines count from 1 and the starts from 0. No finding
+        // stands above `start`, because all lines there are the heading or blank.
         finding_starts: finding_lines.iter().map(|n| n - 1 - start).collect(),
     })
 }
