@@ -41,11 +41,9 @@ pub enum CheckTarget {
     not(test),
     expect(
         dead_code,
-        reason = "the checks of the plan stage and of the build have these triggers"
+        reason = "the checks of the plan stage and of the build will have the triggers that no check has yet"
     )
 )]
-// The checks of the tests have only some of the triggers.
-#[cfg_attr(test, allow(dead_code))]
 #[derive(Clone, Copy, Debug)]
 pub enum CheckTrigger {
     /// Once per work item. The readers of such a check are the initial readers.
@@ -60,13 +58,6 @@ pub enum CheckTrigger {
 }
 
 /// The values that the task of a check is filled with.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "`CHECKS` is empty, and only the task of a check reads the values"
-    )
-)]
 pub struct CheckTaskContext<'a> {
     pub work_item: &'a Slug,
     /// The saved text that the reader reads first.
@@ -83,6 +74,9 @@ pub struct CheckTaskContext<'a> {
     /// The owner's local note, which no commit holds, or `None` where there is
     /// none.
     pub local_note: Option<&'a Path>,
+    /// Whether the work item was rebased onto a changed one since its last reader read it.
+    /// It is false for a plan.
+    pub was_rebased_onto_change: bool,
 }
 
 /// A check that a reader makes. It is no part of the definition of a stage, because
@@ -116,10 +110,73 @@ impl CheckDefinition {
     }
 }
 
-/// The checks that katai has. Temporary: the list is empty until the first
-/// `CheckDefinition` of katai is written. Until then `katai check prepare` refuses
-/// every name.
-pub const CHECKS: &[CheckDefinition] = &[];
+/// The task of a follow-up read.
+#[derive(Template)]
+#[template(path = "shared/tasks/follow-up-read.md")]
+struct FollowUpReadTemplate<'a> {
+    /// What the reader reads, as "plan" or "change".
+    subject: &'a str,
+    work_item: &'a Slug,
+    input: &'a str,
+    worktree: &'a str,
+    commit: &'a str,
+    instruction_files: &'a [String],
+    local_note: &'a str,
+}
+
+/// What the task of a follow-up read adds after a rebase onto a changed work item.
+#[derive(Template)]
+#[template(path = "shared/tasks/follow-up-read-rebased.md")]
+struct FollowUpReadRebasedTemplate;
+
+/// Returns the task for `c` of the follow-up read of a plan or of a change, which `subject`
+/// names.
+fn format_follow_up_read(subject: &str, c: &CheckTaskContext) -> String {
+    let local_note = c.local_note.map_or_else(
+        || "there is none".to_owned(),
+        |path| format!("`{}`", path.display()),
+    );
+    let task = render_text(&FollowUpReadTemplate {
+        subject,
+        work_item: c.work_item,
+        input: &c.input.display().to_string(),
+        worktree: &c.worktree.display().to_string(),
+        commit: c.commit.as_str(),
+        instruction_files: c.instruction_files,
+        local_note: &local_note,
+    });
+    if c.was_rebased_onto_change {
+        format!("{task}\n\n{}", render_text(&FollowUpReadRebasedTemplate))
+    } else {
+        task
+    }
+}
+
+/// The follow-up read of a change: the commits that no reader has read, and after a rebase
+/// onto a changed work item all commits.
+pub const FOLLOW_UP_READ: CheckDefinition = CheckDefinition {
+    name: "follow-up-read",
+    target: CheckTarget::Change,
+    trigger: CheckTrigger::WhenChangesUnread,
+    subagent: "katai-auditor",
+    role: SubagentRole::Judge,
+    task: |c| format_follow_up_read("change", c),
+};
+
+/// The follow-up read of a plan: what changed since its initial readers read it. It is a
+/// check of its own, because a check has one target.
+pub const PLAN_FOLLOW_UP_READ: CheckDefinition = CheckDefinition {
+    name: "plan-follow-up-read",
+    target: CheckTarget::Plan,
+    trigger: CheckTrigger::WhenChangesUnread,
+    subagent: "katai-auditor",
+    role: SubagentRole::Judge,
+    task: |c| format_follow_up_read("plan", c),
+};
+
+/// The checks that katai has. A follow-up read has to run only after an initial reader, so
+/// neither of them runs by itself as long as no check here has the trigger `Once`.
+pub const CHECKS: &[CheckDefinition] = &[FOLLOW_UP_READ, PLAN_FOLLOW_UP_READ];
 
 /// The keys of the lines of a task's header, in their order.
 const UNIT_KEY: &str = "Unit: ";

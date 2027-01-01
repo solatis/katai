@@ -147,16 +147,10 @@ impl fmt::Display for CheckCommandError {
             Self::UnknownCheck { name, known } => {
                 write!(
                     f,
-                    "katai has no check `{}`. ",
-                    escape_control_characters(name)
-                )?;
-                // Temporary: `CHECKS` is empty. The branch goes with the first check
-                // that is listed there.
-                if known.is_empty() {
-                    write!(f, "It has none yet")
-                } else {
-                    write!(f, "It has: {}", known.join(", "))
-                }
+                    "katai has no check `{}`. It has: {}",
+                    escape_control_characters(name),
+                    known.join(", ")
+                )
             }
             Self::WrongTarget { check, target } => {
                 let target = match target {
@@ -615,6 +609,7 @@ struct SharedTaskValues<'a> {
     plan_text: &'a str,
     /// What `read_follow_up_texts` returned.
     follow_up_texts: &'a [(CheckTarget, String)],
+    was_rebased_onto_change: bool,
     local_note: Option<&'a Path>,
     prepared_at: Timestamp,
 }
@@ -644,6 +639,7 @@ fn write_task(
         commit: &input.commit,
         instruction_files: &input.instruction_files,
         local_note: v.local_note,
+        was_rebased_onto_change: v.was_rebased_onto_change && d.target == CheckTarget::Change,
     };
     let text = compose_check_task(&header, d, &task_context, &paths.task);
     let saved_plan = d.compares_change_with_plan().then_some(v.plan_text);
@@ -945,7 +941,7 @@ pub fn prepare_checks(
         read_changed_line_counts(&cx.git, main_folder, &read, definitions).map_err(wrap_other)?;
     let unread =
         read_unread_changes(&cx.git, main_folder, &read, definitions).map_err(wrap_other)?;
-    let mut report = compute_checks_report(&read, counts, target, definitions);
+    let mut report = compute_checks_report(&read, unread.as_ref(), counts, target, definitions);
     if !named.is_empty() {
         // The caller decided what runs, and learns from the report only what is open.
         report.to_run = named;
@@ -970,6 +966,9 @@ pub fn prepare_checks(
         call: c,
         plan_text: &read.plan_text,
         follow_up_texts: &follow_up_texts,
+        was_rebased_onto_change: unread
+            .as_ref()
+            .is_some_and(|u| u.rebase_onto_change.is_some()),
         local_note: note.is_file().then_some(note.as_path()),
         prepared_at: now,
     };

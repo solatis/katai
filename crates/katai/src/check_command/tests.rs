@@ -4,7 +4,7 @@
 use super::*;
 use crate::adapter::CodingAgent;
 use crate::branch_points::{BranchPoint, OtherWorkItem, WorkItemInclusion};
-use crate::checks::{CheckTrigger, parse_check_task_header};
+use crate::checks::{CheckTrigger, FOLLOW_UP_READ, PLAN_FOLLOW_UP_READ, parse_check_task_header};
 use crate::client::tests::{make_unit_at_step, serve_on};
 use crate::client::{RequestError, request_status_correction};
 use crate::event::{
@@ -93,8 +93,9 @@ const fn plan_check(name: &'static str, trigger: CheckTrigger) -> CheckDefinitio
     }
 }
 
-/// The checks of the tests: an initial one and a follow-up read of the plan, and for the
-/// change two initial ones and one for each other trigger.
+/// The checks of the tests: an initial one of the plan, two initial ones of the change, and
+/// one of the change for each trigger that no check of katai has. The two follow-up reads
+/// are those of katai.
 const CHECKS_OF_TESTS: &[CheckDefinition] = &[
     plan_check("plan-read", CheckTrigger::Once),
     change_check("code-read", CheckTrigger::Once),
@@ -111,8 +112,8 @@ const CHECKS_OF_TESTS: &[CheckDefinition] = &[
             file_suffix: "-review.md",
         },
     ),
-    change_check("follow-up-read", CheckTrigger::WhenChangesUnread),
-    plan_check("plan-follow-up-read", CheckTrigger::WhenChangesUnread),
+    FOLLOW_UP_READ,
+    PLAN_FOLLOW_UP_READ,
 ];
 
 /// A repository with unit 1, which has the work items `a`, `b` and `c`, and the server of
@@ -915,6 +916,12 @@ impl Scene {
         fs::write(plan_path(&self.unit_folder(), "a"), text).unwrap();
     }
 
+    /// Writes `text` below the plan of `a`.
+    fn add_to_plan(&self, text: &str) {
+        let plan = fs::read_to_string(plan_path(&self.unit_folder(), "a")).unwrap();
+        self.write_plan(&format!("{plan}{text}"));
+    }
+
     /// Gives `work_item` the status `status`, as the owner does with `katai work-item
     /// set-status`.
     fn set_status(&self, work_item: &str, status: WorkItemStatus) {
@@ -1044,10 +1051,11 @@ const LATER_CHECK_ROWS: &[TriggerRow] = &[
     TriggerRow {
         name: "it runs again when the plan changed, and not for another base branch",
         run: |s| {
+            make_stack(s);
             s.read_change();
-            s.write_plan(&PLAN_OF_A.replace("Base: feed-other", "Base: main"));
+            s.write_plan_header("a", "up", "main");
             s.expect_to_run(CheckTarget::Change, &[]);
-            s.write_plan(&format!("{PLAN_OF_A}One more line.\n"));
+            s.add_to_plan("\n# Design\n");
             s.expect_to_run(CheckTarget::Change, &["reconcile"]);
             s.answer(&["reconcile"], "no findings\n");
             s.expect_to_run(CheckTarget::Change, &[]);
@@ -1340,6 +1348,12 @@ const LINE_COUNT_ROWS: &[TriggerRow] = &[
     },
 ];
 
+/// Returns what the reader of the follow-up read with the task file `task` gets.
+fn read_input_of(task: &Path) -> String {
+    let input = task.to_str().unwrap().replace("-task.md", "-input.md");
+    fs::read_to_string(input).unwrap()
+}
+
 impl Scene {
     /// Commits `text` as the file `path` on the branch that the worktree has checked out.
     fn commit(&self, path: &str, text: &str) -> CommitId {
@@ -1350,9 +1364,7 @@ impl Scene {
     /// gets.
     fn read_follow_up_input(&self, check: &str) -> String {
         self.prepare(&[check]);
-        let task = self.newest_task(check).path;
-        let input = task.to_str().unwrap().replace("-task.md", "-input.md");
-        fs::read_to_string(input).unwrap()
+        read_input_of(&self.newest_task(check).path)
     }
 
     /// Checks that the follow-up read `check` of `a` is refused, because the reader of
@@ -1507,12 +1519,6 @@ const FOLLOW_UP_INPUT_ROWS: &[TriggerRow] = &[
 ];
 
 impl Scene {
-    /// Has the initial readers read the change of `a` and find nothing.
-    fn read_initially(&self) {
-        self.prepare(&["code-read", "tests-read"]);
-        self.answer(&["code-read", "tests-read"], "no findings\n");
-    }
-
     /// Puts the commits of `branch` that `upstream` has not onto `onto`. The worktree has
     /// `up` checked out afterwards.
     fn rebase(&self, branch: &str, upstream: &str, onto: &str) {
@@ -1523,16 +1529,19 @@ impl Scene {
     /// Checks that the change of `a` was rebased onto something that its readers did not
     /// read it on, and that one follow-up read is enough. Returns what its reader gets.
     fn expect_read_after_rebase(&self) -> String {
-        let input = self.read_follow_up_input("follow-up-read");
-        assert!(input.contains("## Commits of the work item"), "{input}");
+        self.expect_to_run(CheckTarget::Change, &["follow-up-read"]);
+        let task = self.newest_task("follow-up-read").path;
+        let text = fs::read_to_string(&task).unwrap();
+        // Only after a rebase does the reader get the question on what lies below.
+        assert!(text.contains("## After the rebase"), "{text}");
         self.answer(&["follow-up-read"], "no findings\n");
-        self.expect_nothing_to_follow_up("follow-up-read", Some("follow-up-read"));
-        input
+        self.expect_to_run(CheckTarget::Change, &[]);
+        read_input_of(&task)
     }
 
     /// Checks that nothing is new for the readers of the change of `a`.
     fn expect_no_read_after_rebase(&self) {
-        self.expect_nothing_to_follow_up("follow-up-read", Some("code-read"));
+        self.expect_to_run(CheckTarget::Change, &[]);
     }
 }
 
@@ -1542,7 +1551,7 @@ const CHANGED_BELOW_ROWS: &[TriggerRow] = &[
         name: "the work item below was rewritten",
         run: |s| {
             make_stack(s);
-            s.read_initially();
+            s.read_change();
             s.git_in_worktree(&["switch", "-q", "low"]);
             let old_tip = s.head_of("low");
             write_file(&s.worktree, "low-2.rs", "fn lower() {}\n");
@@ -1564,7 +1573,7 @@ const CHANGED_BELOW_ROWS: &[TriggerRow] = &[
         name: "a commit of the work item below was dropped",
         run: |s| {
             let [first, tip] = make_stack(s).lower;
-            s.read_initially();
+            s.read_change();
             s.git_in_worktree(&["branch", "-f", "low", first.as_str()]);
             s.rebase("up", tip.as_str(), "low");
             s.expect_read_after_rebase();
@@ -1576,7 +1585,7 @@ const CHANGED_BELOW_ROWS: &[TriggerRow] = &[
             let [_, tip] = make_stack(s).lower;
             s.rebase("up", tip.as_str(), "origin/main");
             s.write_plan_header("a", "up", "main");
-            s.read_initially();
+            s.read_change();
             s.rebase("up", "origin/main", "low");
             s.write_plan_header("a", "up", "low");
             s.expect_read_after_rebase();
@@ -1586,7 +1595,7 @@ const CHANGED_BELOW_ROWS: &[TriggerRow] = &[
         name: "the work item was put before the one below it",
         run: |s| {
             let [_, tip] = make_stack(s).lower;
-            s.read_initially();
+            s.read_change();
             s.write_plan_header("a", "up", "main");
             s.write_plan_header("b", "low", "up");
             s.rebase("up", tip.as_str(), "origin/main");
@@ -1600,7 +1609,7 @@ const CHANGED_BELOW_ROWS: &[TriggerRow] = &[
             // `a` is the lower one here.
             s.write_plan_header("a", "low", "main");
             s.write_plan_header("b", "up", "low");
-            s.read_initially();
+            s.read_change();
             s.rebase("up", tip.as_str(), "origin/main");
             s.rebase("low", "origin/main", "up");
             s.write_plan_header("a", "low", "up");
@@ -1618,7 +1627,7 @@ const CHANGED_BELOW_ROWS: &[TriggerRow] = &[
             s.write_plan_header("b", "low", "main");
             s.write_plan_header("c", "middle", "low");
             s.write_plan_header("a", "top", "middle");
-            s.read_initially();
+            s.read_change();
             s.rebase("middle", tip.as_str(), "origin/main");
             s.rebase("low", "origin/main", "middle");
             s.rebase("top", "up", "low");
@@ -1634,7 +1643,7 @@ const CHANGED_BELOW_ROWS: &[TriggerRow] = &[
             let [_, tip] = make_stack(s).lower;
             s.rebase("up", tip.as_str(), "origin/main");
             s.write_plan_header("a", "up", "main");
-            s.read_initially();
+            s.read_change();
             s.merge_low_by_squash();
             s.set_status("b", WorkItemStatus::Merged);
             s.expect_no_read_after_rebase();
@@ -1647,7 +1656,7 @@ const CHANGED_BELOW_ROWS: &[TriggerRow] = &[
         name: "only one of the initial readers read again after the rebase",
         run: |s| {
             let [first, tip] = make_stack(s).lower;
-            s.read_initially();
+            s.read_change();
             s.git_in_worktree(&["branch", "-f", "low", first.as_str()]);
             s.rebase("up", tip.as_str(), "low");
             s.prepare(&["code-read"]);
@@ -1661,7 +1670,7 @@ const CHANGED_BELOW_ROWS: &[TriggerRow] = &[
         name: "git has removed the commits that were read",
         run: |s| {
             let [first, tip] = make_stack(s).lower;
-            s.read_initially();
+            s.read_change();
             s.git_in_worktree(&["branch", "-f", "low", first.as_str()]);
             s.rebase("up", tip.as_str(), "low");
             for reader in s.reader_worktrees() {
@@ -1682,7 +1691,7 @@ const SAME_BELOW_ROWS: &[TriggerRow] = &[
         name: "the whole stack follows other work on the base branch",
         run: |s| {
             let [_, tip] = make_stack(s).lower;
-            s.read_initially();
+            s.read_change();
             s.push_to_main("other.rs", "up");
             s.rebase("low", s.base.as_str(), "origin/main");
             s.rebase("up", tip.as_str(), "low");
@@ -1693,7 +1702,7 @@ const SAME_BELOW_ROWS: &[TriggerRow] = &[
         name: "the work item below was merged by squash",
         run: |s| {
             let [_, tip] = make_stack(s).lower;
-            s.read_initially();
+            s.read_change();
             s.push_to_main("other.rs", "up");
             s.merge_low_by_squash();
             s.expect_no_read_after_rebase();
@@ -1709,7 +1718,7 @@ const SAME_BELOW_ROWS: &[TriggerRow] = &[
         name: "the work item below was merged by fast-forward",
         run: |s| {
             make_stack(s);
-            s.read_initially();
+            s.read_change();
             s.git_in_worktree(&["push", "-q", "origin", "low:main"]);
             s.expect_no_read_after_rebase();
             s.push_to_main("other.rs", "up");
@@ -1718,6 +1727,132 @@ const SAME_BELOW_ROWS: &[TriggerRow] = &[
             s.set_status("b", WorkItemStatus::Merged);
             s.write_plan_header("a", "up", "main");
             s.expect_no_read_after_rebase();
+        },
+    },
+];
+
+/// The rows on when a follow-up read has to run without its name.
+const FOLLOW_UP_TRIGGER_ROWS: &[TriggerRow] = &[
+    TriggerRow {
+        name: "repairs are read once the findings are closed, and those of that read are not",
+        run: |s| {
+            make_stack(s);
+            s.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
+            s.answer(&["code-read"], "1. One.\n2. Two.\n");
+            s.commit("more.rs", "one\n");
+            s.commit("more.rs", "one\ntwo\n");
+            s.close("code-read", "1, 2: ticket");
+            // The other initial reader has not answered.
+            s.expect_to_run(CheckTarget::Change, &[]);
+            s.answer(&["tests-read"], "1. One.\n");
+            s.expect_to_run(CheckTarget::Change, &[]);
+            s.close("tests-read", "1: ticket");
+            s.expect_to_run(CheckTarget::Change, &["reconcile", "follow-up-read"]);
+            let task = s.newest_task("follow-up-read").path;
+            let text = fs::read_to_string(&task).unwrap();
+            assert!(!text.contains("## After the rebase"), "{text}");
+            assert_eq!(read_input_of(&task).matches("### Commit").count(), 2);
+
+            // Its reader is still at work.
+            s.expect_to_run(CheckTarget::Change, &[]);
+            s.answer(&["reconcile"], "no findings\n");
+            s.answer(&["follow-up-read"], "1. One.\n");
+            let repair = s.commit("more.rs", "one\ntwo\nthree\n");
+            let closing_line = format!("1: fixed {}", repair.abbreviated());
+            s.close("follow-up-read", &closing_line);
+            let text = s.expect_to_run(CheckTarget::Change, &[]);
+            // No initial reader has read any of the three.
+            expect_line_counts(&text, Some([3, 4]));
+            s.commit("more.rs", "one\ntwo\nthree\nfour\n");
+            s.expect_to_run(CheckTarget::Change, &["follow-up-read"]);
+        },
+    },
+    TriggerRow {
+        name: "findings that are closed without a commit leave nothing to read",
+        run: |s| {
+            make_stack(s);
+            s.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
+            s.answer(&["code-read", "tests-read"], "1. One.\n");
+            s.close("code-read", "1: declined: it is right");
+            s.close("tests-read", "1: question");
+            s.expect_to_run(CheckTarget::Change, &["reconcile"]);
+        },
+    },
+    TriggerRow {
+        name: "the initial readers that read again leave nothing to read",
+        run: |s| {
+            make_stack(s);
+            s.read_change();
+            s.commit("more.rs", "one\n");
+            s.expect_to_run(CheckTarget::Change, &["follow-up-read"]);
+            s.answer(&["follow-up-read"], "no findings\n");
+            s.commit("more.rs", "one\ntwo\n");
+            s.prepare(&["code-read", "tests-read"]);
+            s.answer(&["code-read", "tests-read"], "no findings\n");
+            s.expect_to_run(CheckTarget::Change, &[]);
+        },
+    },
+    TriggerRow {
+        name: "a work item that nobody has read gets its initial readers after a rebase",
+        run: |s| {
+            let [first, tip] = make_stack(s).lower;
+            s.git_in_worktree(&["branch", "-f", "low", first.as_str()]);
+            s.rebase("up", tip.as_str(), "low");
+            s.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
+        },
+    },
+    TriggerRow {
+        name: "a rebase waits for no finding, and one read covers the new commits too",
+        run: |s| {
+            let [first, tip] = make_stack(s).lower;
+            s.expect_to_run(CheckTarget::Change, &["code-read", "tests-read"]);
+            s.answer(&["code-read"], "1. One.\n");
+            s.commit("more.rs", "one\n");
+            s.git_in_worktree(&["branch", "-f", "low", first.as_str()]);
+            s.rebase("up", tip.as_str(), "low");
+            let input = s.expect_read_after_rebase();
+            let new = input.matches(", which no reader has read").count();
+            assert_eq!((input.matches("### Commit").count(), new), (2, 1));
+        },
+    },
+    TriggerRow {
+        name: "after the owner's review only a rebase onto a changed work item counts",
+        run: |s| {
+            let [first, tip] = make_stack(s).lower;
+            s.expect_to_run(CheckTarget::Plan, &["plan-read"]);
+            s.answer(&["plan-read"], "no findings\n");
+            s.read_change();
+            s.commit("more.rs", "one\n");
+            s.add_to_plan("\n# Design\n");
+            s.set_status("a", WorkItemStatus::Reviewed);
+            s.expect_to_run(CheckTarget::Plan, &[]);
+            s.expect_to_run(CheckTarget::Change, &[]);
+            s.git_in_worktree(&["branch", "-f", "low", first.as_str()]);
+            s.rebase("up", tip.as_str(), "low");
+            s.expect_read_after_rebase();
+        },
+    },
+    TriggerRow {
+        name: "a plan is read once more after each round of its initial readers",
+        run: |s| {
+            let change_plan = |lines: &str| s.write_plan(&format!("{PLAN_OF_A}{lines}"));
+            s.expect_to_run(CheckTarget::Plan, &["plan-read"]);
+            s.answer(&["plan-read"], "1. One.\n");
+            change_plan("One.\n");
+            s.expect_to_run(CheckTarget::Plan, &[]);
+            s.close("plan-read", "1: applied in the plan");
+            s.expect_to_run(CheckTarget::Plan, &["plan-follow-up-read"]);
+            s.expect_to_run(CheckTarget::Plan, &[]);
+            s.answer(&["plan-follow-up-read"], "no findings\n");
+            // An answer of the owner changes the plan after the round.
+            change_plan("One.\nTwo.\n");
+            s.expect_to_run(CheckTarget::Plan, &[]);
+
+            s.prepare(&["plan-read"]);
+            s.answer(&["plan-read"], "no findings\n");
+            s.expect_to_run(CheckTarget::Plan, &[]);
+            change_plan("One.\nTwo.\nThree.\n");
+            s.expect_to_run(CheckTarget::Plan, &["plan-follow-up-read"]);
         },
     },
 ];
@@ -1734,6 +1869,7 @@ fn a_check_has_to_run_as_its_trigger_says() {
             FOLLOW_UP_INPUT_ROWS,
             CHANGED_BELOW_ROWS,
             SAME_BELOW_ROWS,
+            FOLLOW_UP_TRIGGER_ROWS,
         ];
         for row in rows.into_iter().flatten() {
             let run = || {

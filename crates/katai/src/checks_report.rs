@@ -183,16 +183,25 @@ pub enum CheckReason {
     FindingsClosed,
     PlanChanged,
     FileWritten,
+    /// No reader has read so many commits of the work item.
+    NewCommits(usize),
+    /// Something else lies below the work item than its last reader had there.
+    RebasedOntoChangedWorkItem,
 }
 
 impl CheckReason {
     /// Returns the reason as the clause after "because".
-    pub fn describe(&self) -> &'static str {
+    pub fn describe(&self) -> String {
         match self {
-            Self::NeverPrepared => "no reader was given this work item for it",
-            Self::FindingsClosed => "the findings that it waits for are closed",
-            Self::PlanChanged => "the plan is no longer the text that was read",
-            Self::FileWritten => "the text that it reads is written",
+            Self::NeverPrepared => "no reader was given this work item for it".to_owned(),
+            Self::FindingsClosed => "the findings that it waits for are closed".to_owned(),
+            Self::PlanChanged => "the plan is no longer the text that was read".to_owned(),
+            Self::FileWritten => "the text that it reads is written".to_owned(),
+            Self::NewCommits(1) => "no reader has read 1 commit of the work item".to_owned(),
+            Self::NewCommits(n) => format!("no reader has read {n} commits of the work item"),
+            Self::RebasedOntoChangedWorkItem => {
+                "the work item was rebased onto a changed one".to_owned()
+            }
         }
     }
 }
@@ -200,7 +209,8 @@ impl CheckReason {
 /// A check whose task is to be written.
 pub struct CheckToRun<'a> {
     pub definition: &'a CheckDefinition,
-    /// Empty where the caller asked for the check by its name.
+    /// Empty where the caller asked for the check by its name. A follow-up read of a change
+    /// can have two.
     pub reasons: Vec<CheckReason>,
 }
 
@@ -257,54 +267,19 @@ pub fn has_plan_changed(w: &ChecksReportInput, t: &CheckTask) -> bool {
         .is_none_or(|saved| strip_base_line(&saved.text) != strip_base_line(&w.plan_text))
 }
 
-/// Returns why the check `d` has to run, or `None` where it has not. `tasks` are the
-/// tasks of the work item that still count.
-fn find_reason(
-    w: &ChecksReportInput,
-    tasks: &[&CheckTask],
-    d: &CheckDefinition,
-) -> Option<CheckReason> {
-    // After the owner's review only a rebase makes a check have to run, also where the
-    // plan changed since (ADR-18). A rebase matters to one trigger alone.
-    let is_after_review = matches!(
-        w.status(),
-        Some(WorkItemStatus::Reviewed | WorkItemStatus::Merged)
-    );
-    if is_after_review && !matches!(d.trigger, CheckTrigger::WhenChangesUnread) {
-        return None;
-    }
-    let tasks_of = |name: &str| {
-        let is_named = move |t: &&CheckTask| t.header.check.as_str() == name;
-        tasks.iter().copied().filter(is_named).collect::<Vec<_>>()
-    };
-    let own = tasks_of(d.name);
-    match d.trigger {
-        // A task without an answer counts too. The reader can still be at work, and only
-        // whoever started it can tell.
-        CheckTrigger::Once => own.is_empty().then_some(CheckReason::NeverPrepared),
-        CheckTrigger::AfterFindingsClosed { checks } => {
-            // A check without a task has found nothing yet, so this one waits for it.
-            let is_done = |name: &&str| {
-                let tasks = tasks_of(name);
-                !tasks.is_empty() && tasks.into_iter().all(are_findings_closed)
-            };
-            if !checks.iter().all(is_done) {
-                return None;
-            }
-            match own.iter().max_by_key(|t| t.header.prepared_at) {
-                None => Some(CheckReason::FindingsClosed),
-                Some(t) if t.answer.is_none() => None,
-                Some(t) => has_plan_changed(w, t).then_some(CheckReason::PlanChanged),
-            }
-        }
-        CheckTrigger::WhenFileWritten { file_suffix } => {
-            let file = format!("{}{file_suffix}", w.work_item);
-            (own.is_empty() && w.artifacts.contains(&file)).then_some(CheckReason::FileWritten)
-        }
-        // Temporary: such a check runs only by name. This ends where the report compares
-        // the commits of the work item with those that its readers read.
-        CheckTrigger::WhenChangesUnread => None,
-    }
+/// Returns those of `tasks` that are tasks of the check `name`.
+fn select_tasks_of_check<'a>(tasks: &[&'a CheckTask], name: &str) -> Vec<&'a CheckTask> {
+    let is_of_check = |t: &&CheckTask| t.header.check.as_str() == name;
+    tasks.iter().copied().filter(is_of_check).collect()
+}
+
+/// Says whether each of the checks `names` has its answers, and no finding in them is open.
+fn are_checks_closed<'a>(tasks: &[&CheckTask], names: impl IntoIterator<Item = &'a str>) -> bool {
+    names.into_iter().all(|name| {
+        let tasks = select_tasks_of_check(tasks, name);
+        // A check without a task has found nothing yet, so it is waited for.
+        !tasks.is_empty() && tasks.into_iter().all(are_findings_closed)
+    })
 }
 
 /// Returns the task of `target` that was prepared before those of the other initial readers,
@@ -574,10 +549,130 @@ pub fn read_changed_line_counts(
     count_changed_lines(git, folder, present, &new_commits).map(Some)
 }
 
+/// Returns why the follow-up read of a change has to run for what is `unread`, or nothing
+/// where it has not. `is_initial_reading_closed` says whether each initial reader answered
+/// and its findings are closed.
+fn select_change_follow_up_reasons(
+    unread: &UnreadChanges,
+    status: Option<WorkItemStatus>,
+    is_initial_reading_closed: bool,
+) -> Vec<CheckReason> {
+    // A rebase is a reason of its own. It waits for no finding, and it counts after the
+    // owner's review too (ADR-18).
+    let rebase = unread
+        .rebase_onto_change
+        .as_ref()
+        .map(|_| CheckReason::RebasedOntoChangedWorkItem);
+    // New commits wait until the findings of the initial readers are closed, and after the
+    // review they make no check have to run (ADR-18).
+    let count = unread.new_commits.len();
+    let has_commits_to_read =
+        count > 0 && is_initial_reading_closed && status != Some(WorkItemStatus::Reviewed);
+    let commits = has_commits_to_read.then_some(CheckReason::NewCommits(count));
+    rebase.into_iter().chain(commits).collect()
+}
+
+/// Returns why the follow-up read of the plan of `w` has to run, or `None` where it has not.
+/// `own` are the tasks of that check, and the findings of the initial readers are closed.
+fn select_plan_follow_up_reason(
+    w: &ChecksReportInput,
+    tasks: &[&CheckTask],
+    own: &[&CheckTask],
+    definitions: &[CheckDefinition],
+) -> Option<CheckReason> {
+    let reading = find_earliest_initial_reading(tasks, definitions, CheckTarget::Plan)?;
+    // One follow-up read closes a round of the initial readers. Where the plan changes after
+    // it, as by an answer of the owner, no check of the plan has to run (ADR-18).
+    let is_round_closed = own
+        .iter()
+        .any(|t| t.header.prepared_at > reading.header.prepared_at);
+    (!is_round_closed && has_plan_changed(w, reading)).then_some(CheckReason::PlanChanged)
+}
+
+/// Returns why the follow-up read `d` has to run, or nothing where it has not.
+fn select_follow_up_reasons(
+    w: &ChecksReportInput,
+    unread: Option<&UnreadChanges>,
+    tasks: &[&CheckTask],
+    d: &CheckDefinition,
+    definitions: &[CheckDefinition],
+) -> Vec<CheckReason> {
+    let own = select_tasks_of_check(tasks, d.name);
+    // The reader of such a task can still be at work.
+    if own.iter().any(|t| t.answer.is_none()) {
+        return Vec::new();
+    }
+    let initial = definitions
+        .iter()
+        .filter(|i| i.target == d.target && matches!(i.trigger, CheckTrigger::Once))
+        .map(|i| i.name);
+    let is_initial_reading_closed = are_checks_closed(tasks, initial);
+    match d.target {
+        CheckTarget::Change => unread.map_or_else(Vec::new, |u| {
+            select_change_follow_up_reasons(u, w.status(), is_initial_reading_closed)
+        }),
+        CheckTarget::Plan if is_initial_reading_closed => {
+            select_plan_follow_up_reason(w, tasks, &own, definitions)
+                .into_iter()
+                .collect()
+        }
+        CheckTarget::Plan => Vec::new(),
+    }
+}
+
+/// Returns why the check `d` has to run, or nothing where it has not. `tasks` are the tasks
+/// of the work item that still count, and `unread` is what no reader of its change has seen.
+fn select_reasons(
+    w: &ChecksReportInput,
+    unread: Option<&UnreadChanges>,
+    tasks: &[&CheckTask],
+    d: &CheckDefinition,
+    definitions: &[CheckDefinition],
+) -> Vec<CheckReason> {
+    // After the owner's review only a rebase makes a check have to run, also where the
+    // plan changed since (ADR-18). It matters to the follow-up read of the change alone.
+    // Once the work item is merged, nobody rebases it.
+    let can_run = match w.status() {
+        Some(WorkItemStatus::Merged) => false,
+        Some(WorkItemStatus::Reviewed) => {
+            d.reads_only_what_changed() && d.target == CheckTarget::Change
+        }
+        _ => true,
+    };
+    if !can_run {
+        return Vec::new();
+    }
+    let own = select_tasks_of_check(tasks, d.name);
+    let reason = match d.trigger {
+        // A task without an answer counts too. The reader can still be at work, and only
+        // whoever started it can tell.
+        CheckTrigger::Once => own.is_empty().then_some(CheckReason::NeverPrepared),
+        CheckTrigger::AfterFindingsClosed { checks } => {
+            if !are_checks_closed(tasks, checks.iter().copied()) {
+                return Vec::new();
+            }
+            match own.iter().max_by_key(|t| t.header.prepared_at) {
+                None => Some(CheckReason::FindingsClosed),
+                Some(t) if t.answer.is_none() => None,
+                Some(t) => has_plan_changed(w, t).then_some(CheckReason::PlanChanged),
+            }
+        }
+        CheckTrigger::WhenFileWritten { file_suffix } => {
+            let file = format!("{}{file_suffix}", w.work_item);
+            (own.is_empty() && w.artifacts.contains(&file)).then_some(CheckReason::FileWritten)
+        }
+        CheckTrigger::WhenChangesUnread => {
+            return select_follow_up_reasons(w, unread, tasks, d, definitions);
+        }
+    };
+    reason.into_iter().collect()
+}
+
 /// Computes what has to run for `target`, and what is open, from what was read of the
-/// work item.
+/// work item. `unread` is what `read_unread_changes` returned.
 pub fn compute_checks_report<'a>(
     w: &ChecksReportInput,
+    unread: Option<&UnreadChanges>,
     changed_line_counts: Option<ChangedLineCounts>,
     target: CheckTarget,
     definitions: &'a [CheckDefinition],
@@ -586,12 +681,11 @@ pub fn compute_checks_report<'a>(
     let to_run = definitions
         .iter()
         .filter(|d| d.target == target)
-        .filter_map(|d| {
-            find_reason(w, &tasks, d).map(|reason| CheckToRun {
-                definition: d,
-                reasons: vec![reason],
-            })
+        .map(|d| CheckToRun {
+            definition: d,
+            reasons: select_reasons(w, unread, &tasks, d, definitions),
         })
+        .filter(|r| !r.reasons.is_empty())
         .collect();
     let unanswered = tasks.iter().filter(|t| t.answer.is_none());
     ChecksReport {
