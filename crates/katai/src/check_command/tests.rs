@@ -1881,33 +1881,42 @@ const FOLLOW_UP_TRIGGER_ROWS: &[TriggerRow] = &[
     },
 ];
 
+/// How many rows run side by side. Each has a server and runs git, and with all rows at once
+/// a request of another test waited for its answer until it timed out.
+const ROWS_AT_ONCE: usize = 8;
+
 #[test]
 fn a_check_has_to_run_as_its_trigger_says() {
-    // The rows wait for git and the disk most of the time, so they run side by side.
-    thread::scope(|threads| {
-        let rows = [
-            INITIAL_CHECK_ROWS,
-            LATER_CHECK_ROWS,
-            STACK_ROWS,
-            LINE_COUNT_ROWS,
-            FOLLOW_UP_INPUT_ROWS,
-            CHANGED_BELOW_ROWS,
-            SAME_BELOW_ROWS,
-            FOLLOW_UP_TRIGGER_ROWS,
-        ];
-        for row in rows.into_iter().flatten() {
-            let run = || {
-                let scene = make_scene();
-                (row.run)(&scene);
-                scene.serving.stop_cleanly();
-            };
-            // The name of the thread stands in the message of a failed row.
-            thread::Builder::new()
-                .name(row.name.to_owned())
-                .spawn_scoped(threads, run)
-                .unwrap();
-        }
-    });
+    let rows: Vec<&TriggerRow> = [
+        INITIAL_CHECK_ROWS,
+        LATER_CHECK_ROWS,
+        STACK_ROWS,
+        LINE_COUNT_ROWS,
+        FOLLOW_UP_INPUT_ROWS,
+        CHANGED_BELOW_ROWS,
+        SAME_BELOW_ROWS,
+        FOLLOW_UP_TRIGGER_ROWS,
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    // The rows wait for git and the disk most of the time, so some run side by side.
+    for group in rows.chunks(ROWS_AT_ONCE) {
+        thread::scope(|threads| {
+            for row in group {
+                let run = || {
+                    let scene = make_scene();
+                    (row.run)(&scene);
+                    scene.serving.stop_cleanly();
+                };
+                // The name of the thread stands in the message of a failed row.
+                thread::Builder::new()
+                    .name(row.name.to_owned())
+                    .spawn_scoped(threads, run)
+                    .unwrap();
+            }
+        });
+    }
 }
 
 #[test]
