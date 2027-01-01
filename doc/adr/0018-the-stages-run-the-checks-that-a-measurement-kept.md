@@ -302,8 +302,8 @@ Five alternatives were rejected after the design of the stages:
 - The readiness of a pull request and the reconcile were not measured
   apart.
 - After a rebase the commit that an initial reader read is no ancestor of
-  the head. How a later follow-up read then finds where to read from is
-  decided with the command that prepares the checks.
+  the head. The work item that builds the follow-up read decides how a later
+  one then finds where to read from.
 - What is due turns on closing lines and on which check was prepared. A
   closing line is no event, and the event of the command that prepares the
   checks names no check. The work item that builds the report of what is
