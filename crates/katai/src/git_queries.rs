@@ -185,10 +185,10 @@ fn split_fields(output: &str) -> impl Iterator<Item = &str> {
     output.split_terminator('\0')
 }
 
-/// Lists what is in `folder` and below it on the disk and what git does not ignore, of the
-/// sets that `sets` names: `--cached` for what git tracks, and `--others` for the rest. Most
-/// of it is files. git also lists a submodule, a link to a folder and a repository inside
-/// this one. Each path is relative to `folder`.
+/// Lists what is on the disk in `folder` and below it, without what git ignores. `sets` says
+/// which part: `--cached` is what git tracks, and `--others` is the rest. Most of it is files.
+/// git also lists a submodule, a link to a folder and a repository inside this one. Each path
+/// is relative to `folder`.
 fn list_entries_on_disk(
     git: &Git,
     folder: &Path,
@@ -213,8 +213,8 @@ fn list_entries_on_disk(
         .collect())
 }
 
-/// Lists what git tracks or would add in `folder` and below it and what is on the disk: the
-/// files, and each submodule, link to a folder and repository inside this one as one path.
+/// Lists what git tracks or would add in `folder` and below it, without what is gone from the
+/// disk. A submodule, a link to a folder and a repository inside this one are one path each.
 /// Each path is relative to `folder`.
 pub fn list_working_tree_entries(git: &Git, folder: &Path) -> Result<Vec<String>, GitQueryError> {
     list_entries_on_disk(git, folder, &["--cached", "--others"])
@@ -382,8 +382,10 @@ fn parse_changed_file<'a>(
     }
 }
 
-/// Lists the files that differ between `from` and `to`, in the order of git. A
-/// renamed file is one entry with both paths. `folder` is the top folder of a worktree.
+/// Lists the files that differ between `from` and `to`, in the order of git. A renamed file is
+/// one entry with both paths. In the working tree that holds only once git knows the new path,
+/// and before that the file is one that was deleted and one that was added. `folder` is the top
+/// folder of a worktree.
 pub fn list_changed_files(
     git: &Git,
     folder: &Path,
@@ -416,7 +418,8 @@ pub fn list_changed_files(
         files.push(file);
     }
     if to.is_none() {
-        // The diff has no file that was never added to git.
+        // The diff has no file that was never added to git. git lists a repository inside this
+        // one among them, which is no file.
         let untracked = list_entries_on_disk(git, folder, &["--others"])?;
         let added = untracked
             .into_iter()
@@ -477,7 +480,7 @@ pub fn read_changed_lines(
     .chain([commit.as_str(), "--", old_path, path])
     .collect();
     let bytes = git.run(folder, &arguments).map_err(GitQueryError::Git)?;
-    // Only the places and the comments matter, so bytes that are no UTF-8 are replaced.
+    // A replaced byte moves no line, so bytes that are no UTF-8 are replaced.
     let output = String::from_utf8_lossy(&bytes);
 
     let mut changed = ChangedLines::default();
