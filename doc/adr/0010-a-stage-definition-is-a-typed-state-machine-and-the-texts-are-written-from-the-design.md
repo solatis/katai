@@ -328,8 +328,9 @@ names in record
   key holds the name, the type of the value, and what its use adds: the
   scope of a value of the run state, or the definition of a setting
   ([0019](0019-a-setting-has-a-scope.md)).
-- No status says that a pull request is merged while its work item is not yet
-  `merged`. That is known from the state of the pull request, as record
+- For a time a pull request is merged and its work item does not have the status
+  `merged` yet. No status tells this. It is known from the state of the pull
+  request, as record
   [0031](0031-katai-reads-what-it-decides-on-and-the-agent-reads-the-rest.md)
   says, and from the unit's events.
 - **The codebase analysis is ported** (owner, 2026-12-15). It is the
