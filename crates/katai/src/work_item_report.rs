@@ -38,6 +38,9 @@ use crate::slug::Slug;
 use crate::stage_settings::CiProvider;
 use crate::word_enum::WordEnum as _;
 
+#[cfg(test)]
+mod tests;
+
 /// Why katai cannot say where a work item stands.
 #[derive(Debug)]
 pub enum WorkItemReportError {
