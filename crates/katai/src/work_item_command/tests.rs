@@ -1193,7 +1193,9 @@ const FETCH_ROWS: &[SceneRow] = &[
         },
     },
     SceneRow {
-        name: "the fetch fails because another one moved the base",
+        // Without `origin` the fetch fails at once. The base that moves meanwhile looks as if
+        // another fetch had been faster.
+        name: "the fetch fails, and the base moved meanwhile",
         run: |s| {
             s.plan_stack();
             s.remove_origin();
@@ -1239,7 +1241,7 @@ fn branch(text: &str) -> BranchName {
     BranchName::parse(text).unwrap()
 }
 
-/// The rows on each reason for which `katai work-item start` makes nothing.
+/// The rows on a start that is refused before git makes anything.
 const REFUSAL_ROWS: &[SceneRow] = &[
     SceneRow {
         name: "the plan is not approved yet",

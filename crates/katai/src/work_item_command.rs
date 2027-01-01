@@ -48,7 +48,8 @@ use crate::work_item_report::{
 #[cfg(test)]
 mod tests;
 
-/// Returns what `read_work_item_stack` does, with the merge order of the work items.
+/// Returns the stack of the unit as `read_work_item_stack` does, and the merge order of its
+/// work items.
 fn read_stack_in_order(
     cx: &CommandContext,
     work_items: Vec<WorkItem>,
@@ -67,9 +68,10 @@ fn read_stack_in_order(
 
 /// Reads what the reports on all work items of the unit `work_unit_number` need.
 /// `data_folder` is the folder in which katai keeps its files, and `definitions` are the
-/// checks that it has. `read_pull_request` reads the pull request of a branch that was opened
-/// after the unit started, and a test passes its own. Fails where the server cannot give the
-/// work items, where a plan cannot be read, and where the unit has no base branch.
+/// checks that it has. `read_pull_request` gets a branch and the time at which the unit
+/// started, and reads the pull request of the branch that was opened since. A test passes a
+/// function of its own. Fails where the server cannot give the work items, where a plan cannot
+/// be read, and where the unit has no base branch.
 fn read_report_input(
     cx: &CommandContext,
     data_folder: &Path,
@@ -155,13 +157,13 @@ fn read_report_input_from_host(
     )
 }
 
-/// Selects the worktrees of work items that left the unit. Their folders are all that is left
-/// of these work items, because no event and no plan names them any more.
+/// Selects the worktrees of work items that left the unit. Only the names of their folders
+/// tell them apart, because no event and no plan names these work items any more.
 fn select_worktrees_without_work_item(i: &WorkItemReportInput) -> Vec<&Worktree> {
     let is_left = |t: &&Worktree| {
         let name = t.path.file_name().unwrap_or_default().to_string_lossy();
         t.path.parent() == Some(&i.worktrees_folder)
-            // The worktree of a reader has an `@` in its name. `katai check prepare` removes it.
+            // A reader worktree has an `@` in its name. `katai check prepare` removes it.
             && !name.contains('@')
             && i.stack.work_items.iter().all(|w| w.slug.as_str() != name)
             // A session can build a work item in the worktree of an earlier one (ADR-41).
@@ -255,7 +257,7 @@ pub fn list_work_items(
     Ok(read_and_format_list(&cx.git, &input, now)?)
 }
 
-/// Why `katai work-item start` makes nothing. Each case has what its line names.
+/// Why `katai work-item start` makes nothing. The fields of a case are what its message names.
 #[derive(Debug, PartialEq, Eq)]
 pub enum StartWorkItemRefusal {
     /// `status` is `None` where nobody has given the work item one yet.
@@ -265,9 +267,10 @@ pub enum StartWorkItemRefusal {
     },
     /// The line `Needs:` of the plan names `need`, which is no work item of the unit.
     UnknownNeed { work_item: Slug, need: Slug },
-    /// The new branch would start from that of `work_item`, which does not exist. It is the
-    /// work item that the new one needs, or the one whose branch `--from-branch` names.
-    /// `branch` is `None` where it has no plan, which would name its branch.
+    /// The new branch would start from the branch of `work_item`, and that branch does not
+    /// exist. `work_item` is the one that the new work item needs, or the one whose branch
+    /// `--from-branch` names. `branch` is `None` where `work_item` has no plan, which would
+    /// name its branch.
     MissingStartPoint {
         work_item: Slug,
         branch: Option<BranchName>,
@@ -531,7 +534,9 @@ fn fetch_unit_base(
         return Ok(());
     }
     // git gives the same exit status for a branch that is missing and for a remote that does
-    // not answer. Only this command tells the two apart.
+    // not answer. Only this command tells the two apart. On the remote the branch has the full
+    // name that a local one has here. Whatever else this command says, the failed fetch is
+    // what the caller has to hear of.
     let ask = [
         "ls-remote",
         "--exit-code",
@@ -553,7 +558,9 @@ fn fetch_unit_base(
 
 /// Makes a worktree at `path` that has `branch` checked out. Where `start` is given, git first
 /// cuts the branch there, and the caller knows that the branch does not exist. The caller also
-/// knows that no worktree is at `path`. A failure leaves neither a worktree nor a new branch.
+/// knows that nothing is at `path`, and holds the lock that keeps other calls of katai from
+/// making something there. After a failure it removes the worktree and the new branch again, as
+/// far as git lets it.
 fn make_worktree(
     git: &Git,
     main_worktree: &Path,
@@ -618,7 +625,7 @@ struct BuildTaskTemplate<'a> {
 
 /// Refuses a start of the work item `w` with the plan `h`, or returns where its branch starts.
 /// Returns `None` where git has the branch already, also where only `origin` has it.
-/// `from_branch` is the branch that the caller names.
+/// `from_branch` is the branch that the caller names, and it changes nothing in that case.
 fn find_start_point(
     git: &Git,
     i: &WorkItemReportInput,
@@ -665,6 +672,8 @@ fn make_missing_parts(
         Some(StartPoint::WorkItemBranch { reference }) => Some(reference),
         // Only `origin` has the branch, as after work on another machine.
         None if local.is_none() => Some(origin_branch_reference(branch)),
+        // Where the one of `origin` is ahead of the local branch, the entry of the work item in
+        // the task says so, with the command that takes the newer commits.
         None => None,
     };
     let folder = i.worktrees_folder.join(slug.as_str());
@@ -701,8 +710,9 @@ fn format_missing_needs(
     Ok(lines)
 }
 
-/// Returns what the task says of the state of the work item of `r`: its entry in the list, and
-/// a question where files are uncommitted. `now` is the present time.
+/// Returns what the task says of the state of the work item of `r`: its entry in the list, or
+/// one line where nothing was done on the branch yet. Where files are uncommitted it adds a
+/// question. `now` is the present time.
 fn format_state(i: &WorkItemReportInput, r: &WorkItemReport, now: Timestamp) -> Vec<String> {
     let planned = r.planned.as_ref();
     let worktree = planned.and_then(|p| p.worktree.as_ref());
@@ -769,6 +779,8 @@ fn read_and_format_task(
                 ..
             },
         ) => (branch_point.clone(), branch_below.clone()),
+        // The report names no start for a merged work item, and none where the unit's base was
+        // not fetched since a merge.
         _ => find_branch_point(git, folder, s, &w.slug, head)?.ok_or_else(|| {
             WorkItemReportError::NoMergeBase {
                 branch: branch.clone(),
@@ -838,7 +850,7 @@ pub fn start_work_item(
     report_wait: impl Fn(&str),
 ) -> Result<StartWorkItemOutput, WorkItemCommandError> {
     // We refuse everything that can be refused, then make what is missing, and then return the
-    // task. So a refused call changes nothing.
+    // task. So a refused call makes no branch and no worktree, and writes no event.
     //
     // 1. We ask the server whether the session holds the unit, and read the unit. The server
     //    would refuse the event of any other session, and by then the branch would be there.
@@ -849,12 +861,14 @@ pub fn start_work_item(
     //    A new branch must not start from an old base, so a failure then ends the call. A
     //    branch that exists does not move here, and one that starts from another work item
     //    takes nothing from the base, so for these a failure is a warning (ADR-42).
-    // 4. We take the lock of the work item, and look again. Another call can have made the
-    //    branch and the worktree while this one fetched. The fetch comes before the lock,
-    //    because it can wait for the owner, and `katai check prepare` takes the same lock.
-    // 5. We make what is still missing, and then report it. An event from before would name a
-    //    start that may fail. From here on the worktree is there, so a failed report is a
-    //    warning, and the session still gets its task.
+    // 4. We take the lock of the work item, and look at git again. Another call can have made
+    //    the branch and the worktree while this one fetched, and the fetched base can hold
+    //    what was merged meanwhile. The work items, the plans and the pull requests stay those
+    //    of item 1. The fetch comes before the lock, because it can wait for the owner, and
+    //    `katai check prepare` takes the same lock.
+    // 5. We make what is still missing, and report the start only after that, because git can
+    //    still fail. From here on the worktree is there, so a failed report is a warning, and
+    //    the session still gets its task.
     // 6. We return the task, with the needed work items whose commits the branch lacks. They
     //    are no refusal, because the session decides what it starts first.
 
