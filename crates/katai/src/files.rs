@@ -35,8 +35,9 @@ const WORKTREE_KATAI_FOLDER: &str = ".katai";
 /// lies outside the folder that the coding agents' sessions may write
 /// (ADR-12).
 const DATA_FOLDER: &str = "data";
-/// The name of the folder of a unit's artifacts in the unit's folder. Only
-/// artifacts lie in it, and katai's own files of the unit lie beside it.
+/// The name of the folder of a unit's artifacts in the unit's folder. Beside the
+/// artifacts only lock files lie in it, such as those of the answers in `checks/`.
+/// katai's own files of the unit lie outside it.
 const ARTIFACTS_FOLDER: &str = "artifacts";
 /// The name of the folder of the checks, in the folder of a unit's artifacts.
 const CHECKS_FOLDER: &str = "checks";
