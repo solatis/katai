@@ -15,7 +15,7 @@ use crate::branch_points::{
     BranchPoint, WorkItemStack, find_base_branch_tip, find_branch_point, find_branch_tip,
     list_work_items_above,
 };
-use crate::checks::{CheckDefinition, CheckTarget, CheckTask, count_findings};
+use crate::checks::{CheckDefinition, CheckTarget, CheckTask, StackSnapshot, count_findings};
 use crate::checks_report::{
     CheckToRun, ChecksReport, ChecksReportError, compute_checks_report, format_age,
     format_unanswered_task, read_checks_report_input, read_unread_changes,
@@ -179,14 +179,14 @@ struct StartedWorkItem<'a> {
     made_commits: Vec<CommitId>,
 }
 
-/// Returns the newest of `tasks` that hands out the change of a work item, or `None` where
-/// there is none. Only such a task says what the branch lay on.
+/// Returns the newest of `tasks` that hands out the change of a work item, with what it says of
+/// the stack, or `None` where there is none. Only such a task says what the branch lay on.
 fn find_newest_task_for_change<'a>(
     tasks: impl Iterator<Item = &'a CheckTask>,
-) -> Option<&'a CheckTask> {
+) -> Option<(&'a CheckTask, &'a StackSnapshot)> {
     tasks
-        .filter(|t| t.header.stack_snapshot.is_some())
-        .max_by_key(|t| t.header.prepared_at)
+        .filter_map(|t| Some((t, t.header.stack_snapshot.as_ref()?)))
+        .max_by_key(|(t, _)| t.header.prepared_at)
 }
 
 /// Returns the branch that `w` lay on when it was last pushed or last given to a reader.
@@ -210,17 +210,15 @@ fn find_last_base_branch(
     {
         return Ok(Some(p.base_branch.clone()));
     }
-    let last_task = find_newest_task_for_change(tasks.iter())
-        .and_then(|t| Some((&t.header, t.header.stack_snapshot.as_ref()?)));
     // A branch without a commit of its own can be moved and still hold what was read, so the
     // commit has to be one that was made there. A reader can also read between a change of the
     // order and the rebase. Its task then names the branch in the line `Base:`, and says
     // nothing that the line does not.
-    if let Some((header, snapshot)) = last_task
+    if let Some((task, snapshot)) = find_newest_task_for_change(tasks.iter())
         && snapshot.branch_below != w.header.base_branch
-        && w.made_commits.contains(&header.commit)
-        && has_commit(git, folder, &header.commit)?
-        && is_ancestor(git, folder, &header.commit, &w.head)?
+        && w.made_commits.contains(&task.header.commit)
+        && has_commit(git, folder, &task.header.commit)?
+        && is_ancestor(git, folder, &task.header.commit, &w.head)?
     {
         return Ok(Some(snapshot.branch_below.clone()));
     }
@@ -683,8 +681,7 @@ fn find_earlier_commits(
             base_branch,
         });
     }
-    let task = find_newest_task_for_change(tasks.iter())?;
-    let snapshot = task.header.stack_snapshot.as_ref()?;
+    let (task, snapshot) = find_newest_task_for_change(tasks.iter())?;
     Some(EarlierCommits {
         head: task.header.commit.clone(),
         base_branch: Some(snapshot.branch_below.clone()),
@@ -1220,7 +1217,7 @@ fn format_rebase(
 /// reader of it has answered.
 fn find_last_read_commit<'a>(r: &'a ChecksReport) -> Option<&'a CommitId> {
     let answered = r.tasks.iter().filter(|t| t.answer.is_some());
-    find_newest_task_for_change(answered).map(|t| &t.header.commit)
+    find_newest_task_for_change(answered).map(|(t, _)| &t.header.commit)
 }
 
 /// Returns what the entry of the work item `needed` says to one that needs it and has no

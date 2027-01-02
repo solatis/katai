@@ -440,7 +440,7 @@ pub fn open_pull_request(
 
 /// Says whether `gh` takes the name of `branch` for the number of a pull request where it
 /// looks for the pull request of a branch. It would then find the one of another branch.
-pub fn is_read_as_number(branch: &BranchName) -> bool {
+pub fn is_pull_request_number(branch: &BranchName) -> bool {
     let name = branch.to_text();
     name.strip_prefix('#')
         .unwrap_or(&name)
@@ -449,7 +449,7 @@ pub fn is_read_as_number(branch: &BranchName) -> bool {
 }
 
 /// Gives the open pull request of `branch` the base `base` and the text in `body_file`, each
-/// where it is given, and returns its URL. `is_read_as_number` has to be false for `branch`.
+/// where it is given, and returns its URL. `is_pull_request_number` has to be false for `branch`.
 pub fn update_pull_request(
     gh: &Gh,
     folder: &Path,
@@ -466,7 +466,7 @@ pub fn update_pull_request(
     run_gh_pr(gh, folder, repository, &arguments)
 }
 
-/// Returns the URL of the pull request of `branch`. `is_read_as_number` has to be false for
+/// Returns the URL of the pull request of `branch`. `is_pull_request_number` has to be false for
 /// `branch`.
 pub fn read_pull_request_url(
     gh: &Gh,

@@ -67,12 +67,13 @@ pub struct WorkItemStack {
 
 impl WorkItemStack {
     /// Returns the stack as it is where the plan of `work_item` names `base` in the line
-    /// `Base:`.
+    /// `Base:`. The work item has a plan.
     pub fn with_base_branch(&self, work_item: &Slug, base: BranchName) -> Self {
         let mut stack = self.clone();
-        if let Some(header) = stack.plan_headers.get_mut(work_item) {
-            header.base_branch = base;
-        }
+        let header = stack.plan_headers.get_mut(work_item);
+        header
+            .expect("the caller found the plan of the work item")
+            .base_branch = base;
         stack
     }
 }

@@ -527,6 +527,9 @@ impl Error for BranchFetchError {
 /// The exit status by which `git ls-remote --exit-code` says that the remote has no such branch.
 const NO_SUCH_REMOTE_BRANCH: i32 = 2;
 
+/// The end of a line that stands before a wait for git.
+const OWNER_KEY_TEXT: &str = "It may need the owner's key, such as the touch of a security key.";
+
 /// Fetches `branch` from `origin`, and returns whether `origin` has it. Where the repository
 /// has no `origin`, or `origin` no such branch, there is nothing to fetch. git can then still
 /// have the commit of an earlier fetch. `report_wait` gets the line on the wait before git
@@ -547,7 +550,7 @@ fn fetch_branch(
         || find_origin_branch_commit(git, main_worktree, branch).map_err(BranchFetchError::Query);
     let before = find_commit_of_origin()?;
     report_wait(&format!(
-        "git fetches `{branch}` from `origin`. It may need the owner's key, such as the touch of a security key."
+        "git fetches `{branch}` from `origin`. {OWNER_KEY_TEXT}"
     ));
     let arguments = compose_fetch_arguments(branch);
     let Err(source) = git.run(main_worktree, &arguments.each_ref().map(String::as_str)) else {

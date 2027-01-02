@@ -5,13 +5,13 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use super::{
-    BranchFetchError, PlanNotApproved, check_plan_approved, fetch_branch, find_work_item_and_plan,
-    read_report_input_from_host,
+    BranchFetchError, OWNER_KEY_TEXT, PlanNotApproved, check_plan_approved, fetch_branch,
+    find_work_item_and_plan, read_report_input_from_host,
 };
 use crate::branch_points::find_branch_tip;
 use crate::checks::{CheckDefinition, count_findings};
 use crate::code_host::{
-    NewPullRequest, PullRequestReadError, is_read_as_number, open_pull_request,
+    NewPullRequest, PullRequestReadError, is_pull_request_number, open_pull_request,
     read_pull_request_url, update_pull_request,
 };
 use crate::command_context::{
@@ -21,9 +21,9 @@ use crate::command_context::{
 use crate::commit_id::CommitId;
 use crate::event::{WorkItem, WorkItemActivity};
 use crate::git_queries::{
-    OperationInProgress, find_local_branch_commit, find_merge_base, find_origin_branch_commit,
-    has_merge_conflict, is_ancestor, list_commits_never_on_branch, local_branch_reference,
-    origin_branch_reference,
+    OperationInProgress, compose_fetch_refspec, find_local_branch_commit, find_merge_base,
+    find_origin_branch_commit, has_merge_conflict, is_ancestor, list_commits_never_on_branch,
+    local_branch_reference, origin_branch_reference,
 };
 use crate::plan_header::PlanHeader;
 use crate::programs::{Gh, Git, GitQueryError, ProgramExecutionError, escape_control_characters};
@@ -239,6 +239,30 @@ fn wrap_other(e: impl Into<Box<dyn Error>>) -> PushWorkItemError {
     PushWorkItemError::Other(e.into())
 }
 
+/// Returns why the plan `h` of the work item `slug` or the state of its pull request refuses the
+/// push, or `None` where neither does.
+fn find_state_refusal(
+    i: &WorkItemReportInput,
+    slug: &Slug,
+    h: &PlanHeader,
+) -> Option<PushWorkItemRefusal> {
+    // The line `Base:` can still name the branch of a merged work item. The merge order reports
+    // that as an error, and a push goes through, because its pull request gets the right base.
+    let (s, base) = (&i.stack, &h.base_branch);
+    if *base != s.unit_base_branch.name && s.plan_headers.values().all(|p| p.branch != *base) {
+        let (work_item, base) = (slug.clone(), base.clone());
+        return Some(PushWorkItemRefusal::UnknownBase { work_item, base });
+    }
+    let state = i.pull_requests.get(slug).map(|p| p.state);
+    if s.merged_into_unit_base.contains(slug) || state == Some(PullRequestState::Merged) {
+        let work_item = slug.clone();
+        return Some(PushWorkItemRefusal::WorkItemMerged { work_item });
+    }
+    let branch = h.branch.clone();
+    (state == Some(PullRequestState::Closed))
+        .then_some(PushWorkItemRefusal::PullRequestClosed { branch })
+}
+
 /// Refuses the push for a reason that is known without the network, and returns the commit of
 /// the local branch of the work item `slug` with the plan `h`. `body_file` has the text of its
 /// pull request.
@@ -249,32 +273,14 @@ fn check_local_state(
     h: &PlanHeader,
     body_file: Option<&Path>,
 ) -> Result<CommitId, PushWorkItemError> {
-    if let Some(file) = body_file.filter(|f| !f.is_file()) {
-        let file = file.to_path_buf();
-        return Err(PushWorkItemError::Refused(
-            PushWorkItemRefusal::MissingBodyFile { file },
-        ));
-    }
-    let (s, base) = (&i.stack, &h.base_branch);
-    if *base != s.unit_base_branch.name && s.plan_headers.values().all(|p| p.branch != *base) {
-        let (work_item, base) = (slug.clone(), base.clone());
-        return Err(PushWorkItemError::Refused(
-            PushWorkItemRefusal::UnknownBase { work_item, base },
-        ));
-    }
-    let state = i.pull_requests.get(slug).map(|p| p.state);
-    if i.stack.merged_into_unit_base.contains(slug) || state == Some(PullRequestState::Merged) {
-        let work_item = slug.clone();
-        return Err(PushWorkItemError::Refused(
-            PushWorkItemRefusal::WorkItemMerged { work_item },
-        ));
+    let missing = body_file.filter(|f| !f.is_file()).map(Path::to_path_buf);
+    let refusal = missing
+        .map(|file| PushWorkItemRefusal::MissingBodyFile { file })
+        .or_else(|| find_state_refusal(i, slug, h));
+    if let Some(refusal) = refusal {
+        return Err(PushWorkItemError::Refused(refusal));
     }
     let branch = h.branch.clone();
-    if state == Some(PullRequestState::Closed) {
-        return Err(PushWorkItemError::Refused(
-            PushWorkItemRefusal::PullRequestClosed { branch },
-        ));
-    }
     find_local_branch_commit(git, &i.main_worktree, &branch)
         .map_err(wrap_other)?
         .ok_or(PushWorkItemError::Refused(PushWorkItemRefusal::NoBranch {
@@ -445,8 +451,7 @@ fn push_commit(
     let local = local_branch_reference(branch);
     // A clone of one branch does not move `origin/<branch>` with the push of another one,
     // unless the call names the target.
-    let target = origin_branch_reference(branch);
-    let setting = format!("remote.origin.fetch=+{local}:{target}");
+    let setting = format!("remote.origin.fetch={}", compose_fetch_refspec(branch));
     // An agent can commit to the branch while git waits for the owner's key. The push names the
     // commit, so that nothing reaches the remote that was not checked.
     let refspec = format!("{}:{local}", commit.as_str());
@@ -505,7 +510,7 @@ fn choose_pull_request_action(
     let Some(open) = i.pull_requests.get(slug) else {
         return PullRequestAction::Open { base };
     };
-    if is_read_as_number(&h.branch) {
+    if is_pull_request_number(&h.branch) {
         let reason = format!(
             "gh takes the name `{}` for the number of a pull request",
             h.branch
@@ -641,7 +646,7 @@ fn check_and_push_branch(
                 .map_err(wrap_other)?;
         }
         report_line(&format!(
-            "git pushes `{branch}` to `origin`. It may need the owner's key, such as the touch of a security key."
+            "git pushes `{branch}` to `origin`. {OWNER_KEY_TEXT}"
         ));
         push_commit(git, folder, branch, &head)?;
         let activity = WorkItemActivity::Pushed {
@@ -756,10 +761,41 @@ fn format_session_request(
     ))
 }
 
+/// What `gh` did not do with the pull request of a pushed branch.
+#[derive(Debug)]
+enum PullRequestActionError {
+    Open { source: ProgramExecutionError },
+    Update { source: ProgramExecutionError },
+    ReadUrl { source: ProgramExecutionError },
+}
+
+impl fmt::Display for PullRequestActionError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (text, source) = match self {
+            Self::Open { source } => ("the pull request was not opened", source),
+            Self::Update { source } => ("the pull request was not changed", source),
+            Self::ReadUrl { source } => (
+                "the pull request needs no change, and its URL was not read",
+                source,
+            ),
+        };
+        write!(f, "{text}: {}", source.reason())
+    }
+}
+
+impl Error for PullRequestActionError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Open { source } | Self::Update { source } | Self::ReadUrl { source } => {
+                Some(source)
+            }
+        }
+    }
+}
+
 /// Does what `a` says to the pull request of the plan `h`, whose text is in `body_file`, and
 /// returns the line on it. Where katai cannot reach the pull request, the line asks the session.
-/// `report_line` gets a line before `gh` opens or changes it. The error says on one line what
-/// did not happen.
+/// `report_line` gets a line before `gh` opens or changes it.
 fn apply_pull_request_action(
     cx: &CommandContext,
     i: &WorkItemReportInput,
@@ -767,7 +803,7 @@ fn apply_pull_request_action(
     a: &PullRequestAction,
     body_file: Option<&Path>,
     report_line: impl Fn(&str),
-) -> Result<String, String> {
+) -> Result<String, PullRequestActionError> {
     let (folder, branch) = (&i.main_worktree, &h.branch);
     let repository = || {
         let repository = cx.repository.remote_repository.as_ref();
@@ -784,7 +820,7 @@ fn apply_pull_request_action(
             report_line(&format!("gh opens the pull request of `{branch}`."));
             let opened = Gh::find()
                 .and_then(|gh| open_pull_request(&gh, folder, repository(), &new))
-                .map_err(|e| format!("the pull request was not opened: {}", e.reason()))?;
+                .map_err(|source| PullRequestActionError::Open { source })?;
             Ok(if opened.is_draft {
                 format!("Draft pull request: {}", opened.url)
             } else {
@@ -801,7 +837,7 @@ fn apply_pull_request_action(
                 .and_then(|gh| {
                     update_pull_request(&gh, folder, repository(), branch, base, body_file)
                 })
-                .map_err(|e| format!("the pull request was not changed: {}", e.reason()))?;
+                .map_err(|source| PullRequestActionError::Update { source })?;
             let base = base.map(|b| format!("New base of the pull request: `{b}`. "));
             let text = body_file.map(|_| "New text of the pull request. ");
             Ok(format!(
@@ -813,12 +849,7 @@ fn apply_pull_request_action(
         PullRequestAction::Keep => Gh::find()
             .and_then(|gh| read_pull_request_url(&gh, folder, repository(), branch))
             .map(|url| format!("Pull request: {url}"))
-            .map_err(|e| {
-                format!(
-                    "the pull request needs no change, and its URL was not read: {}",
-                    e.reason()
-                )
-            }),
+            .map_err(|source| PullRequestActionError::ReadUrl { source }),
         PullRequestAction::AskSession { base, reason } => {
             Ok(format_session_request(i, h, base, reason, body_file))
         }
