@@ -26,8 +26,8 @@ use crate::programs::{Git, ProgramExecutionError, escape_control_characters};
 use crate::repository_state::{BranchName, PullRequestState};
 use crate::slug::Slug;
 use crate::work_item_report::{
-    BranchStatus, WorkItemReportInput, find_other_work_item_commits, format_commits,
-    read_work_item_report,
+    BranchStatus, WorkItemReportInput, find_dropped_commits, find_other_work_item_commits,
+    format_commits, read_work_item_report,
 };
 
 #[cfg(test)]
@@ -431,7 +431,7 @@ struct BranchPushOutcome {
 
 /// Checks the work item `w` with the plan `h` and pushes its branch. `working_folder` is the
 /// folder that the command was typed in. `input` has the unit as it was read for this call.
-/// `report_line` gets a line before each wait for git.
+/// `report_line` gets a line before each wait for git, and one on the commits that are gone.
 fn check_and_push_branch(
     cx: &CommandContext,
     working_folder: &Path,
@@ -454,7 +454,10 @@ fn check_and_push_branch(
     //    before the empty branch. After a change of the order the passed work item can look
     //    empty only because the one that went ahead has not moved yet. On a fork each pull
     //    request goes into the unit's base, so nothing there depends on the lower one.
-    // 4. We push where the remote lacks the head, and report it to the server. The push went
+    // 4. We compare the branch with what was pushed before, and name the commits that are gone
+    //    at once. The push moves `origin/<branch>`, so a second call after a lost output would
+    //    find nothing.
+    // 5. We push where the remote lacks the head, and report it to the server. The push went
     //    through by then, so a failed report is a warning.
 
     // 1. refuse what needs no network
@@ -464,16 +467,16 @@ fn check_and_push_branch(
     // 2. fetch the branch, and look for commits of somebody else
     let is_on_origin =
         fetch_branch(git, folder, branch, &report_line).map_err(PushWorkItemError::Fetch)?;
-    let mut pushed = find_origin_branch_commit(git, folder, branch).map_err(wrap_other)?;
-    if !is_on_origin && pushed.is_some() {
+    let last_pushed = find_origin_branch_commit(git, folder, branch).map_err(wrap_other)?;
+    let pushed = last_pushed.as_ref().filter(|_| is_on_origin);
+    if !is_on_origin && last_pushed.is_some() {
         // Somebody deleted the branch on the remote. git refuses every push while it still has
         // the old commit for `origin/<branch>`.
         let reference = origin_branch_reference(branch);
         git.run(folder, &["update-ref", "-d", &reference])
             .map_err(wrap_other)?;
-        pushed = None;
     }
-    if let Some(remote) = &pushed {
+    if let Some(remote) = pushed {
         check_remote_commits(git, folder, branch, &head, remote)?;
     }
 
@@ -503,15 +506,25 @@ fn check_and_push_branch(
     }
     check_shown_commits(git, input, &w.slug, h, &head, c.are_commits_confirmed)?;
 
-    // 4. push and report
-    let was_pushed = pushed.as_ref() != Some(&head);
+    // 4. look for commits that are gone
+    let tasks = &planned.checks.tasks;
+    let dropped = find_dropped_commits(git, input, &w.slug, last_pushed.as_ref(), tasks, &head)
+        .map_err(wrap_other)?;
+    if !dropped.is_empty() {
+        report_line(&format!(
+            "`{branch}` no longer has these commits: {}. If you did not take them out, look at the last rebase. git pushes all the same.",
+            format_commits(&dropped)
+        ));
+    }
+
+    // 5. push and report
+    let was_pushed = pushed != Some(&head);
     let mut warnings = Vec::new();
     if was_pushed {
         report_line(&format!(
             "git pushes `{branch}` to `origin`. It may need the owner's key, such as the touch of a security key."
         ));
         push_branch(git, folder, branch)?;
-        let tasks = &planned.checks.tasks;
         let activity = WorkItemActivity::Pushed {
             commit: head.clone(),
             findings: (!tasks.is_empty()).then(|| count_findings(tasks)),
@@ -548,7 +561,7 @@ fn format_branch_outcome(o: &BranchPushOutcome, branch: &BranchName) -> String {
 
 /// Runs `katai work-item push`: pushes the branch of a work item. `definitions` are the checks
 /// that katai has. `report_line` gets a line before each wait for git, because git can wait for
-/// the owner.
+/// the owner, and one on the commits that are gone since the last push.
 pub fn push_work_item(
     i: &CommandInput,
     definitions: &'static [CheckDefinition],

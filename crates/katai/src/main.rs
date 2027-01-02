@@ -359,7 +359,8 @@ enum WorkItemCommand {
     /// Pushes the branch of a work item to `origin`, also where the branch was rewritten. It
     /// prints the commit that is there afterwards, and a call that finds nothing to do
     /// changes nothing. It says on standard error before it waits for git, because git may
-    /// wait for the owner's key. It pushes nothing where the plan is not approved, where the
+    /// wait for the owner's key. There it also names each commit that the last push had and
+    /// the branch no longer has, other than an edited one, and pushes all the same. It pushes nothing where the plan is not approved, where the
     /// work item is merged or its pull request closed, where a rebase or another operation
     /// of git is not finished in its worktree, and where somebody else pushed a commit that
     /// the branch never had. It also pushes nothing where the work item below has to be

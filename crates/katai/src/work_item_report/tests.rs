@@ -24,6 +24,9 @@ use tempfile::TempDir;
 /// than proptest's default.
 const CASES_IN_REPOSITORIES: u32 = 8;
 
+/// The time before the first commit. git takes no number of fewer digits for a time.
+const FIRST_AUTHOR_TIME: i64 = 1_700_000_000;
+
 /// The work items of the unit.
 const WORK_ITEMS: [&str; 3] = ["a", "b", "c"];
 
@@ -35,6 +38,9 @@ struct OwnCommit {
     subject: String,
     /// The text of that file. A rewrite can change it.
     text: String,
+    /// When its author made it, in seconds. No two commits have the same time, because katai
+    /// takes two commits of one author and one second for versions of one.
+    author_time: i64,
 }
 
 /// What happens to the unit. A number is that of a work item, by its place in `WORK_ITEMS`.
@@ -139,6 +145,10 @@ struct UnitRepository {
     /// The work items that are not merged, the lowest first.
     order: Vec<usize>,
     pull_requests: BTreeMap<Slug, PullRequest>,
+    /// The subjects of the own commits that each work item had at its last push.
+    pushed_subjects: BTreeMap<usize, Vec<String>>,
+    /// Whether git lost its record of a branch.
+    has_lost_record: bool,
     /// Grows with each text and each time that the test needs.
     counter: i64,
 }
@@ -152,6 +162,8 @@ impl UnitRepository {
             commits: Default::default(),
             order: vec![0, 1, 2],
             pull_requests: BTreeMap::new(),
+            pushed_subjects: BTreeMap::new(),
+            has_lost_record: false,
             counter: 0,
         };
         make_repository(&r.git, &r.folder);
@@ -214,8 +226,9 @@ impl UnitRepository {
         self.run(&["add", "--all"]);
         // The body gives a commit with the same lines another id.
         let body = format!("version {}", self.counter);
-        let commit = ["commit", "-q", "--allow-empty", "-m", &c.subject, "-m"];
-        self.run(&[&commit[..], &[&body]].concat());
+        let date = format!("--date={} +0000", c.author_time);
+        let commit = ["commit", "-q", "--allow-empty", &date, "-m", &c.subject];
+        self.run(&[&commit[..], &["-m", &body]].concat());
     }
 
     fn add_commit(&mut self, work_item: usize) {
@@ -223,6 +236,7 @@ impl UnitRepository {
         let commit = OwnCommit {
             subject: format!("{}-{number}", WORK_ITEMS[work_item]),
             text: format!("text {number}\n"),
+            author_time: FIRST_AUTHOR_TIME + number,
         };
         self.run(&["switch", "-q", &name_branch(work_item)]);
         self.commit_file(&commit);
@@ -284,7 +298,7 @@ impl UnitRepository {
     }
 
     /// Makes git lose its record of the branch of `work_item`.
-    fn lose_reflog(&self, work_item: usize) {
+    fn lose_reflog(&mut self, work_item: usize) {
         let branch = name_branch(work_item);
         let head = self.commit_of(&branch);
         let pushed = format!("refs/remotes/origin/{branch}");
@@ -296,6 +310,7 @@ impl UnitRepository {
         {
             return;
         }
+        self.has_lost_record = true;
         // An earlier operation can have removed it already.
         let _ = fs::remove_file(self.folder.join(format!(".git/logs/refs/heads/{branch}")));
     }
@@ -532,6 +547,44 @@ impl UnitRepository {
             merge_commit: None,
         };
         self.pull_requests.insert(slug_of(work_item), pull_request);
+        let subjects = self.own_subjects(work_item);
+        self.pushed_subjects.insert(work_item, subjects);
+    }
+
+    /// Checks that of the own commits that the last push of `work_item` had, exactly those are
+    /// named as gone that the branch has no more, also not in an edited form.
+    fn check_dropped_commits(&self, work_item: usize) -> Result<(), TestCaseError> {
+        // Without the record of each branch, the place where the commits started can be a
+        // guess.
+        let Some(pushed) = self
+            .pushed_subjects
+            .get(&work_item)
+            .filter(|_| !self.has_lost_record)
+        else {
+            return Ok(());
+        };
+        // An edited commit keeps its subject.
+        let own = self.own_subjects(work_item);
+        let expected: Vec<&String> = pushed.iter().filter(|s| !own.contains(s)).collect();
+        let (input, branch) = (self.read_input(), name_branch(work_item));
+        let last_pushed = self.commit_of(&format!("refs/remotes/origin/{branch}"));
+        let dropped = find_dropped_commits(
+            &self.git,
+            &input,
+            &slug_of(work_item),
+            Some(&last_pushed),
+            &[],
+            &self.commit_of(&branch),
+        )
+        .unwrap();
+        let all = self.list_subjects(last_pushed.as_str());
+        let subjects: Vec<&String> = all
+            .iter()
+            .filter(|(id, _)| dropped.contains(id))
+            .map(|(_, subject)| subject)
+            .collect();
+        prop_assert_eq!(subjects, expected);
+        Ok(())
     }
 
     /// Writes the task of a reader, as `katai check prepare` does.
@@ -627,6 +680,7 @@ impl UnitRepository {
                 self.commit_file(&OwnCommit {
                     subject: format!("base-{number}"),
                     text: "other work\n".to_owned(),
+                    author_time: FIRST_AUTHOR_TIME + number,
                 });
                 self.move_unit_base("HEAD");
             }
@@ -649,7 +703,7 @@ impl UnitRepository {
     }
 }
 
-/// Checks the list on `work_item` after `operations`. No work item has a commit before them,
+/// Checks the list on `work_item`, and which of its commits are gone, after `operations`. No work item has a commit before them,
 /// and `order` is the merge order that holds after them.
 fn check_history(operations: &[Operation], order: Vec<usize>, work_item: usize) {
     let tmp = TempDir::new().unwrap();
@@ -659,6 +713,7 @@ fn check_history(operations: &[Operation], order: Vec<usize>, work_item: usize) 
         r.apply(operation).unwrap();
     }
     r.order = order;
+    r.check_dropped_commits(work_item).unwrap();
     r.rebase(work_item).unwrap();
 }
 
@@ -716,6 +771,8 @@ fn a_pushed_commit_that_was_taken_back_counts_for_no_work_item() {
         Operation::TakeBack(0),
     ];
     check_history(&taken_back_below, vec![0, 1, 2], 1);
+    // The one that had it names it as gone.
+    check_history(&taken_back_below, vec![0, 1, 2], 0);
 
     // git's new record of the branch starts with the move that took the commit back.
     let taken_back_after_loss = [
@@ -740,7 +797,11 @@ proptest! {
             r.apply(operation)?;
         }
         for work_item in r.order.clone() {
+            r.check_dropped_commits(work_item)?;
+        }
+        for work_item in r.order.clone() {
             r.rebase(work_item)?;
+            r.check_dropped_commits(work_item)?;
         }
         let merged: BTreeSet<Slug> = (0..WORK_ITEMS.len())
             .filter(|w| !r.order.contains(w))

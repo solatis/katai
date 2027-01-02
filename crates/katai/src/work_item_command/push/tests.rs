@@ -6,9 +6,9 @@ use super::*;
 use crate::check_command::tests::{CHECKS_OF_TESTS, Scene, SceneRow, commit_file, run_rows};
 use crate::code_host::PullRequestReadError;
 use crate::command_context::read_work_items_and_plans;
-use crate::event::WorkItemStatus;
+use crate::event::{CheckFindingCounts, WorkItemStatus};
 use crate::git_queries::find_commit;
-use crate::repository_location::tests::{fail_git, run_git};
+use crate::repository_location::tests::{fail_git, run_git, write_file};
 use crate::repository_state::{ChecksState, PullRequest};
 use crate::stage_calls::tests::log_lines;
 use crate::typed_key::TextSerializable as _;
@@ -16,6 +16,7 @@ use crate::work_item_command::read_report_input;
 use crate::work_item_command::tests::{
     branch, expect_in, merged_pull_request, open_pull_request, slug, write_hook,
 };
+use std::cell::RefCell;
 
 /// What the host answers where somebody asks it for a pull request.
 enum HostAnswer<'a> {
@@ -67,13 +68,32 @@ impl Scene {
         check_and_push_branch(&cx, i.folder, &input, (&w, &h), c, report_line)
     }
 
-    /// Pushes `slug`, checks that nothing went wrong, and returns what happened.
-    fn push(&self, slug: &str, host: &HostAnswer) -> BranchPushOutcome {
+    /// Pushes `slug`, checks that nothing went wrong and that the call names exactly the commits
+    /// `gone` as gone, and returns what happened.
+    fn push_without(&self, slug: &str, host: &HostAnswer, gone: &[&CommitId]) -> BranchPushOutcome {
+        let lines = RefCell::new(Vec::new());
+        let report_line = |line: &str| lines.borrow_mut().push(line.to_owned());
         let o = self
-            .push_as_called(&self.push_call(slug), host, |_| ())
+            .push_as_called(&self.push_call(slug), host, report_line)
             .unwrap();
         assert_eq!(o.warnings, Vec::<String>::new());
+        let lines = lines.into_inner();
+        let named: Vec<&String> = lines.iter().filter(|l| l.contains("no longer")).collect();
+        if gone.is_empty() {
+            assert_eq!(named, Vec::<&String>::new());
+        } else {
+            let gone: Vec<&str> = gone.iter().map(|c| c.abbreviated()).collect();
+            let end = format!("no longer has these commits: {}. ", gone.join(", "));
+            assert_eq!(named.len(), 1);
+            expect_in(named[0], &[&end]);
+        }
         o
+    }
+
+    /// Pushes `slug`, checks that nothing went wrong and that the call names no commit as gone,
+    /// and returns what happened.
+    fn push(&self, slug: &str, host: &HostAnswer) -> BranchPushOutcome {
+        self.push_without(slug, host, &[])
     }
 
     fn origin_folder(&self) -> PathBuf {
@@ -152,7 +172,7 @@ const PUSH_ROWS: &[SceneRow] = &[
             };
             assert_eq!(s.activities(), [pushed(low.clone())]);
 
-            let lines = std::cell::RefCell::new(Vec::new());
+            let lines = RefCell::new(Vec::new());
             let o = s
                 .push_as_called(&s.push_call("a"), &NO_PULL_REQUEST, |line| {
                     lines.borrow_mut().push(line.to_owned());
@@ -192,12 +212,55 @@ const PUSH_ROWS: &[SceneRow] = &[
     SceneRow {
         name: "the session took a pushed commit back",
         run: |s| {
-            let [first, _] = s.start_stack();
+            let [first, second] = s.start_stack();
             s.push("a", &NO_PULL_REQUEST);
             s.git_in_worktree(&["switch", "-q", "low"]);
             s.git_in_worktree(&["reset", "-q", "--hard", "low~1"]);
-            s.push("a", &NO_PULL_REQUEST);
+            s.push_without("a", &NO_PULL_REQUEST, &[&second]);
             assert_eq!(s.find_remote_commit("low"), Some(first));
+        },
+    },
+    SceneRow {
+        name: "a rebase lost one commit and edited another",
+        run: |s| {
+            let [lost, _] = s.start_stack();
+            s.push("a", &NO_PULL_REQUEST);
+            s.push_to_main("other.rs", "low");
+            s.git_in_worktree(&["rebase", "-q", "--onto", "origin/main", lost.as_str()]);
+            write_file(&s.worktree, "low-2.rs", "fn lower() {}\n");
+            s.git_in_worktree(&["commit", "-q", "-a", "--amend", "-m", "once more"]);
+            s.push_without("a", &NO_PULL_REQUEST, &[&lost]);
+        },
+    },
+    SceneRow {
+        name: "nothing was pushed, and a commit that a reader was asked to read is gone",
+        run: |s| {
+            let [_, second] = s.start_stack();
+            s.prepare_as("s1", "a", &["code-read"]).unwrap();
+            s.git_in_worktree(&["switch", "-q", "low"]);
+            s.git_in_worktree(&["reset", "-q", "--hard", "low~1"]);
+            s.push_without("a", &NO_PULL_REQUEST, &[&second]);
+            // The log counts the findings of the checks that were prepared.
+            let findings = Some(CheckFindingCounts::from_open_and_closed(0, 0));
+            let commit = s.head_of("low");
+            let pushed = WorkItemActivity::Pushed { commit, findings };
+            assert_eq!(s.activities().last(), Some(&pushed));
+        },
+    },
+    SceneRow {
+        name: "the one below was merged by squash, and the branch was rebased after that",
+        run: |s| {
+            let [_, low] = s.start_stack();
+            s.push("a", &NO_PULL_REQUEST);
+            s.push("b", &NO_PULL_REQUEST);
+            s.merge_low_by_squash();
+            let merged = merged_pull_request("main", &s.head_of("origin/main"), 1);
+            let host = [
+                ("low", merged),
+                ("up", open_pull_request("low", ChecksState::Passed)),
+            ];
+            s.git_in_worktree(&["rebase", "-q", "--onto", "origin/main", low.as_str()]);
+            s.push("b", &HostAnswer::PullRequests(&host));
         },
     },
     SceneRow {

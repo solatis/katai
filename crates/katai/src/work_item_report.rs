@@ -179,6 +179,16 @@ struct StartedWorkItem<'a> {
     made_commits: Vec<CommitId>,
 }
 
+/// Returns the newest of `tasks` that hands out the change of a work item, or `None` where
+/// there is none. Only such a task says what the branch lay on.
+fn find_newest_task_for_change<'a>(
+    tasks: impl Iterator<Item = &'a CheckTask>,
+) -> Option<&'a CheckTask> {
+    tasks
+        .filter(|t| t.header.stack_snapshot.is_some())
+        .max_by_key(|t| t.header.prepared_at)
+}
+
 /// Returns the branch that `w` lay on when it was last pushed or last given to a reader.
 /// Returns `None` where neither happened, where its branch was rewritten since, and where the
 /// reader's task names the same branch as the line `Base:`. `tasks` are the tasks of its
@@ -200,10 +210,8 @@ fn find_last_base_branch(
     {
         return Ok(Some(p.base_branch.clone()));
     }
-    let last_task = tasks
-        .iter()
-        .filter_map(|t| Some((&t.header, t.header.stack_snapshot.as_ref()?)))
-        .max_by_key(|(header, _)| header.prepared_at);
+    let last_task = find_newest_task_for_change(tasks.iter())
+        .and_then(|t| Some((&t.header, t.header.stack_snapshot.as_ref()?)));
     // A branch without a commit of its own can be moved and still hold what was read, so the
     // commit has to be one that was made there. A reader can also read between a change of the
     // order and the rebase. Its task then names the branch in the line `Base:`, and says
@@ -383,10 +391,10 @@ fn find_last_branch_point(
     let folder = &i.main_worktree;
     let last_base = find_last_base_branch(git, i, w, tasks)?;
     let rests_on_plan = last_base.is_none();
-    let mut stack = i.stack.clone();
-    if let (Some(base), Some(header)) = (last_base, stack.plan_headers.get_mut(w.slug)) {
-        header.base_branch = base;
-    }
+    let stack = match last_base {
+        Some(base) => i.stack.with_base_branch(w.slug, base),
+        None => i.stack.clone(),
+    };
     let found = find_branch_point(git, folder, &stack, w.slug, &w.head)?;
     let Some((mut point, mut branch_below)) = found else {
         return Ok(None);
@@ -667,6 +675,103 @@ pub fn find_other_work_item_commits(
         certain: list_in_order(&certain),
         possible: list_in_order(&possible),
     })
+}
+
+/// The commits of a work item as they were at the last push or reading.
+struct EarlierCommits {
+    head: CommitId,
+    /// The branch on which the work item lay then, where something says it.
+    base_branch: Option<BranchName>,
+}
+
+/// Returns what the work item `slug` had at its last push, whose commit is `pushed`, or, where
+/// nothing was pushed, when a reader was last asked to read its change.
+fn find_earlier_commits(
+    i: &WorkItemReportInput,
+    slug: &Slug,
+    pushed: Option<&CommitId>,
+    tasks: &[CheckTask],
+) -> Option<EarlierCommits> {
+    if let Some(pushed) = pushed {
+        // The base of the pull request changes only after a push, so it names where the work
+        // item lay when `pushed` was pushed.
+        let base_branch = i.pull_requests.get(slug).map(|p| p.base_branch.clone());
+        return Some(EarlierCommits {
+            head: pushed.clone(),
+            base_branch,
+        });
+    }
+    let task = find_newest_task_for_change(tasks.iter())?;
+    let snapshot = task.header.stack_snapshot.as_ref()?;
+    Some(EarlierCommits {
+        head: task.header.commit.clone(),
+        base_branch: Some(snapshot.branch_below.clone()),
+    })
+}
+
+/// Lists the commits that the work item `slug` had at its last push, whose commit is `pushed`,
+/// and that `head`, the head of its branch, has no more, the oldest first. An edited commit is
+/// not among them, and neither is a merge or a commit that changes nothing. Where nothing was
+/// pushed, the newest of `tasks` that hands out its change says what it had.
+pub fn find_dropped_commits(
+    git: &Git,
+    i: &WorkItemReportInput,
+    slug: &Slug,
+    pushed: Option<&CommitId>,
+    tasks: &[CheckTask],
+    head: &CommitId,
+) -> Result<Vec<CommitId>, GitQueryError> {
+    // We list the commits that the work item had, and take out each one that is still somewhere.
+    //
+    // 1. We find where its commits started then. The branch below can have been rewritten since,
+    //    or passed by this one, so we ask with the branch on which the work item lay then.
+    // 2. We take out each commit of which the branch has a copy, also an edited one.
+    // 3. We take out what another work item has. Where the start of item 1 is too old, the list
+    //    holds commits of the one below. One above does not count. Until its own rebase it lies
+    //    on the old commits of this one, and so it still has each commit that is gone.
+
+    // 1. find where they started
+    let (folder, s) = (&i.main_worktree, &i.stack);
+    let Some(earlier) = find_earlier_commits(i, slug, pushed, tasks) else {
+        return Ok(Vec::new());
+    };
+    // git removes a commit that no branch has any more some time later.
+    if earlier.head == *head || !has_commit(git, folder, &earlier.head)? {
+        return Ok(Vec::new());
+    }
+    let stack = match earlier.base_branch {
+        Some(base) => s.with_base_branch(slug, base),
+        None => s.clone(),
+    };
+    let Some((start, _)) = find_branch_point(git, folder, &stack, slug, &earlier.head)? else {
+        return Ok(Vec::new());
+    };
+    let start = &start.commit;
+    let unit_base = &s.unit_base_branch.commit;
+    let mut old = read_comparable_commits(git, folder, &earlier.head, &[start, unit_base])?;
+
+    // 2. take out what the branch still has
+    let new = read_comparable_commits(git, folder, head, &[start])?;
+    let mut left = select_commits_without_copy(&old, &new);
+
+    // 3. take out what another work item has
+    let above = list_work_items_above(&s.plan_headers, slug);
+    for (other, header) in &s.plan_headers {
+        if left.is_empty() {
+            break;
+        }
+        if other == slug || above.contains(other) {
+            continue;
+        }
+        let Some(tip) = find_branch_tip(git, folder, &header.branch)? else {
+            continue;
+        };
+        let without = find_end_of_base(s, other);
+        let theirs = read_comparable_commits(git, folder, &tip.commit, without.as_slice())?;
+        old.patches.retain(|p| left.contains(&p.commit));
+        left = select_commits_without_copy(&old, &theirs);
+    }
+    Ok(left)
 }
 
 /// Says whether the clone lacks a merge into the unit's base that the host names.
@@ -1131,12 +1236,8 @@ fn format_rebase(
 /// Returns the commit at which the change of a work item was last read, or `None` where no
 /// reader of it has answered.
 fn find_last_read_commit<'a>(r: &'a ChecksReport) -> Option<&'a CommitId> {
-    r.tasks
-        .iter()
-        // Only the task of a change says what its branch lay on.
-        .filter(|t| t.answer.is_some() && t.header.stack_snapshot.is_some())
-        .max_by_key(|t| t.header.prepared_at)
-        .map(|t| &t.header.commit)
+    let answered = r.tasks.iter().filter(|t| t.answer.is_some());
+    find_newest_task_for_change(answered).map(|t| &t.header.commit)
 }
 
 /// Returns what the entry of the work item `needed` says to one that needs it and has no

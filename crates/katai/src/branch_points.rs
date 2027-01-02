@@ -64,6 +64,18 @@ pub struct WorkItemStack {
     pub unit_base_branch: WorkUnitBaseBranch,
 }
 
+impl WorkItemStack {
+    /// Returns the stack as it is where the plan of `work_item` names `base` in the line
+    /// `Base:`.
+    pub fn with_base_branch(&self, work_item: &Slug, base: BranchName) -> Self {
+        let mut stack = self.clone();
+        if let Some(header) = stack.plan_headers.get_mut(work_item) {
+            header.base_branch = base;
+        }
+        stack
+    }
+}
+
 /// Returns the work items that the lines `Base:` put above `work_item`, directly or
 /// through others.
 pub fn list_work_items_above(
