@@ -26,8 +26,9 @@ use crate::files::{FileError, read_modification_time};
 use crate::git_queries::{
     CommitPatch, OperationInProgress, Worktree, compose_fetch_arguments, count_commits,
     find_fork_point, find_origin_branch_commit, has_commit, is_ancestor, list_commit_patches,
-    list_commits, list_commits_made_on_branch, origin_branch_reference, read_commit_time,
-    read_worktree_status, select_unmatched_commits, select_worktree_of_branch, shorten_reference,
+    list_commits, list_commits_made_on_branch, list_commits_rebased_on_branch,
+    origin_branch_reference, read_commit_time, read_worktree_status, select_unmatched_commits,
+    select_worktree_of_branch, shorten_reference,
 };
 use crate::merge_order::MergeOrder;
 use crate::plan_header::PlanHeader;
@@ -170,6 +171,8 @@ pub enum BranchStatus {
 struct StartedWorkItem<'a> {
     slug: &'a Slug,
     header: &'a PlanHeader,
+    /// The full name of its branch, which is that of `origin` where no local one exists.
+    reference: String,
     head: CommitId,
     /// What `list_commits_made_on_branch` returned for the branch.
     made_commits: Vec<CommitId>,
@@ -400,21 +403,18 @@ fn find_old_base(
     }))
 }
 
-/// Finds which of `counted`, the commits that count as those of `w`, may belong to another
-/// work item, and returns each with that one. `possible_owner` is that of the `OldBase` of
-/// `w`.
-fn find_foreign_commits(
+/// Finds which of `counted`, commits that count as those of `w`, another work item has too,
+/// and returns each with the first such one. It passes over the commits in `own_beside_upper`
+/// where the other one lies above `w` by the plans.
+fn find_shared_commits(
     git: &Git,
     i: &WorkItemReportInput,
     w: &StartedWorkItem,
     counted: &[CommitPatch],
-    possible_owner: Option<&Slug>,
+    own_beside_upper: &[CommitId],
 ) -> Result<Vec<(CommitId, Slug)>, GitQueryError> {
     let (folder, s) = (&i.main_worktree, &i.stack);
-    if let Some(other) = possible_owner {
-        let all = counted.iter().map(|c| (c.commit.clone(), other.clone()));
-        return Ok(all.collect());
-    }
+    let above = list_work_items_above(&s.plan_headers, w.slug);
     let mut owners: BTreeMap<&str, &Slug> = BTreeMap::new();
     for (slug, header) in s.plan_headers.iter().filter(|(slug, _)| *slug != w.slug) {
         let Some(tip) = find_branch_tip(git, folder, &header.branch)? else {
@@ -434,7 +434,9 @@ fn find_foreign_commits(
         let theirs = list_commit_patches(git, folder, &tip.commit, without.as_slice())?;
         let unmatched = select_unmatched_commits(counted, &theirs);
         for c in counted.iter().filter(|c| !unmatched.contains(&c.commit)) {
-            owners.entry(c.commit.as_str()).or_insert(slug);
+            if !(above.contains(slug) && own_beside_upper.contains(&c.commit)) {
+                owners.entry(c.commit.as_str()).or_insert(slug);
+            }
         }
     }
     Ok(counted
@@ -444,6 +446,38 @@ fn find_foreign_commits(
             Some((c.commit.clone(), (*owner).clone()))
         })
         .collect())
+}
+
+/// Finds which of the commits of `w` after its branch point may belong to another work item,
+/// and returns each with that one. Where the branch point is no guess, such a commit shows
+/// that it has to be one.
+fn find_foreign_commits(
+    git: &Git,
+    i: &WorkItemReportInput,
+    w: &StartedWorkItem,
+    old_base: &OldBase,
+) -> Result<Vec<(CommitId, Slug)>, GitQueryError> {
+    let start = &old_base.point.commit;
+    let mut counted = list_commit_patches(git, &i.main_worktree, &w.head, &[start])?;
+    if let Some(other) = &old_base.possible_owner {
+        let all = counted.iter().map(|c| (c.commit.clone(), other.clone()));
+        return Ok(all.collect());
+    }
+    if old_base.point.is_guess {
+        return find_shared_commits(git, i, w, &counted, &[]);
+    }
+    // git's record of a branch can be lost, and of the commits of a rebase it names only the
+    // last. A commit that no record gives to `w` can therefore belong to another work item
+    // whose branch has it, although nothing else speaks against the branch point.
+    counted.retain(|c| !w.made_commits.contains(&c.commit));
+    if counted.is_empty() {
+        return Ok(Vec::new());
+    }
+    // A branch above has copies of the commits of `w` after each rebase of `w`, and then they
+    // are no sign of a mistake. One below has such copies where a rebase of `w` carried its
+    // commits along.
+    let rebased = list_commits_rebased_on_branch(git, &i.main_worktree, &w.reference)?;
+    find_shared_commits(git, i, w, &counted, &rebased)
 }
 
 /// Says whether the clone lacks a merge into the unit's base that the host names.
@@ -484,9 +518,10 @@ fn read_branch_status(
     //    base branch. The branch can hold that head and also the commits of a work item
     //    that it passed in the merge order, so the head alone does not show that the work
     //    item lies there.
-    // 4. Where the start is a guess, we look which other work item has the commits after it
-    //    and what lies before it. Where one of the commits is a merge, we name it. The session
-    //    gets these facts in place of a command.
+    // 4. We look which other work item has the commits after the start. Where one has, the
+    //    start is a guess after all. For a guess we also look what lies before it, and where
+    //    one of the commits is a merge, we name it. The session gets these facts in place of a
+    //    command.
 
     // 1. stop at a merged one
     let (folder, s) = (&i.main_worktree, &i.stack);
@@ -520,6 +555,7 @@ fn read_branch_status(
         header,
         made_commits: list_commits_made_on_branch(git, folder, &tip.reference)
             .map_err(WorkItemReportError::Git)?,
+        reference: tip.reference,
         head: tip.commit,
     };
     let old_base = find_old_base(git, i, &started, tasks)
@@ -527,19 +563,17 @@ fn read_branch_status(
         .ok_or_else(|| WorkItemReportError::NoMergeBase {
             branch: header.branch.clone(),
         })?;
-    let (branch_point, branch_below) = (old_base.point, old_base.branch_below);
-    let possible_owner = old_base.possible_owner.as_ref();
+
+    // 4. look for what speaks against that start
+    let foreign_commits =
+        find_foreign_commits(git, i, &started, &old_base).map_err(WorkItemReportError::Git)?;
+    let (mut branch_point, branch_below) = (old_base.point, old_base.branch_below);
+    branch_point.is_guess |= !foreign_commits.is_empty();
     let start = &branch_point.commit;
     let commit_count =
         count_commits(git, folder, &started.head, Some(start)).map_err(WorkItemReportError::Git)?;
-
-    // 4. look at a guess and at merges
-    let (mut foreign_commits, mut dropped_commits) = (Vec::new(), Vec::new());
+    let mut dropped_commits = Vec::new();
     if branch_point.is_guess {
-        let counted = list_commit_patches(git, folder, &started.head, &[start])
-            .map_err(WorkItemReportError::Git)?;
-        foreign_commits = find_foreign_commits(git, i, &started, &counted, possible_owner)
-            .map_err(WorkItemReportError::Git)?;
         let below = list_commit_patches(git, folder, start, &[&s.unit_base_branch.commit])
             .map_err(WorkItemReportError::Git)?;
         dropped_commits = below.into_iter().map(|c| c.commit).collect();

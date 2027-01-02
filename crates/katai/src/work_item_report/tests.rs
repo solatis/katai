@@ -42,16 +42,27 @@ struct OwnCommit {
 enum Operation {
     Commit(usize),
     /// Replaces a commit, and with it those after it, by one with the same subject.
-    /// `changes_lines` says whether the new one also has other lines.
+    /// `changes_lines` says whether the new one also has other lines. `is_detached` says
+    /// whether the new ones are made without the branch, which is then put on them. git's
+    /// record of the branch names none of them in that case.
     Rewrite {
         work_item: usize,
         commit: Index,
         changes_lines: bool,
+        is_detached: bool,
+    },
+    /// The last commit is taken back, unless it is pushed.
+    TakeBack(usize),
+    /// A work item without a commit is started again, from the branch of `other`.
+    StartOn {
+        work_item: usize,
+        other: usize,
     },
     /// Other work is merged into the unit's base and fetched.
     BaseWork,
-    /// Two neighbours change places, and the plans say so.
-    SwapOrder(Index),
+    /// The work item at this place of the merge order and the one above it change places, and
+    /// the plans say so.
+    SwapOrder(usize),
     /// The session runs what the list prints for each work item up to this one.
     Rebase(usize),
     /// The session rebases and pushes the work item, and gives its pull request the base
@@ -69,16 +80,17 @@ enum Operation {
 
 fn drawn_operation() -> impl Strategy<Value = Operation> {
     let work_item = || 0..WORK_ITEMS.len();
-    let rewrite = (work_item(), any::<Index>(), any::<bool>());
+    let rewrite = (work_item(), any::<Index>(), any::<bool>(), any::<bool>());
+    let start = (work_item(), work_item());
     prop_oneof![
         3 => work_item().prop_map(Operation::Commit),
-        3 => rewrite.prop_map(|(work_item, commit, changes_lines)| Operation::Rewrite {
-            work_item,
-            commit,
-            changes_lines,
+        3 => rewrite.prop_map(|(work_item, commit, changes_lines, is_detached)| {
+            Operation::Rewrite { work_item, commit, changes_lines, is_detached }
         }),
+        1 => work_item().prop_map(Operation::TakeBack),
+        2 => start.prop_map(|(work_item, other)| Operation::StartOn { work_item, other }),
         1 => Just(Operation::BaseWork),
-        2 => any::<Index>().prop_map(Operation::SwapOrder),
+        2 => (0..WORK_ITEMS.len() - 1).prop_map(Operation::SwapOrder),
         2 => work_item().prop_map(Operation::Rebase),
         2 => work_item().prop_map(Operation::Push),
         1 => work_item().prop_map(Operation::Read),
@@ -214,7 +226,13 @@ impl UnitRepository {
         self.commits[work_item].push(commit);
     }
 
-    fn rewrite_commit(&mut self, work_item: usize, commit: Index, changes_lines: bool) {
+    fn rewrite_commit(
+        &mut self,
+        work_item: usize,
+        commit: Index,
+        changes_lines: bool,
+        is_detached: bool,
+    ) {
         let count = self.commits[work_item].len();
         if count == 0 {
             return;
@@ -225,12 +243,54 @@ impl UnitRepository {
             self.commits[work_item][index].text = format!("text {number}\n");
         }
         let branch = name_branch(work_item);
-        let start = format!("{branch}~{}", count - index);
-        self.run(&["switch", "-q", "--detach", &start]);
-        for c in &self.commits[work_item][index..] {
-            self.commit_file(c);
+        if is_detached {
+            let start = format!("{branch}~{}", count - index);
+            self.run(&["switch", "-q", "--detach", &start]);
+            for c in &self.commits[work_item][index..] {
+                self.commit_file(c);
+            }
+            self.run(&["switch", "-q", "-C", &branch]);
+            return;
         }
-        self.run(&["switch", "-q", "-C", &branch]);
+        let c = &self.commits[work_item][index];
+        self.run(&["switch", "-q", &branch]);
+        write_file(&self.folder, &c.subject, &c.text);
+        self.run(&["add", "--all"]);
+        // `number` gives a commit with the same lines another id.
+        let body = format!("version {number}");
+        if index + 1 == count {
+            let amend = ["commit", "-q", "--amend", "--allow-empty", "-m", &c.subject];
+            self.run(&[&amend[..], &["-m", &body]].concat());
+            return;
+        }
+        let back = count - 1 - index;
+        let squash = format!("--squash=HEAD~{back}");
+        self.run(&["commit", "-q", "--allow-empty", &squash, "-m", &body]);
+        // `true` stands for an editor that changes nothing.
+        let editors = ["-c", "sequence.editor=true", "-c", "core.editor=true"];
+        let start = format!("HEAD~{}", back + 2);
+        let rebase = ["rebase", "-q", "-i", "--autosquash", &start];
+        self.run(&[&editors[..], &rebase].concat());
+    }
+
+    fn take_back_commit(&mut self, work_item: usize) {
+        // The list asks the session to take a pushed commit from `origin` again.
+        if self.pull_requests.contains_key(&slug_of(work_item)) {
+            return;
+        }
+        if self.commits[work_item].pop().is_some() {
+            self.run(&["switch", "-q", &name_branch(work_item)]);
+            self.run(&["reset", "-q", "--hard", "HEAD~1"]);
+        }
+    }
+
+    /// Starts `work_item`, which has no commit, from the branch of `other`.
+    fn start_on(&self, work_item: usize, other: usize) {
+        let (branch, start) = (name_branch(work_item), name_branch(other));
+        self.run(&["switch", "-q", "--detach", &start]);
+        // git removes its record of the branch with it.
+        self.run(&["branch", "-q", "-D", &branch]);
+        self.run(&["branch", "--no-track", &branch, &start]);
     }
 
     /// Writes the plan of each work item with the branch below it in the line `Base:`.
@@ -529,7 +589,19 @@ impl UnitRepository {
                 work_item,
                 commit,
                 changes_lines,
-            } if is_open(work_item) => self.rewrite_commit(*work_item, *commit, *changes_lines),
+                is_detached,
+            } if is_open(work_item) => {
+                self.rewrite_commit(*work_item, *commit, *changes_lines, *is_detached);
+            }
+            Operation::TakeBack(w) if is_open(w) => self.take_back_commit(*w),
+            Operation::StartOn { work_item, other }
+                if work_item != other
+                    && is_open(work_item)
+                    && is_open(other)
+                    && self.commits[*work_item].is_empty() =>
+            {
+                self.start_on(*work_item, *other);
+            }
             Operation::BaseWork => {
                 let number = self.next_number();
                 self.run(&["switch", "-q", "--detach", "origin/main"]);
@@ -539,9 +611,8 @@ impl UnitRepository {
                 });
                 self.move_unit_base("HEAD");
             }
-            Operation::SwapOrder(index) if self.order.len() > 1 => {
-                let lower = index.index(self.order.len() - 1);
-                self.order.swap(lower, lower + 1);
+            Operation::SwapOrder(lower) if lower + 1 < self.order.len() => {
+                self.order.swap(*lower, lower + 1);
             }
             Operation::Rebase(w) if is_open(w) => self.rebase_up_to(*w)?,
             Operation::Push(w) if is_open(w) && !self.commits[*w].is_empty() => {
@@ -560,6 +631,56 @@ impl UnitRepository {
         }
         Ok(())
     }
+}
+
+/// Checks the list on `work_item` after `operations`. No work item has a commit before them.
+fn check_history(operations: &[Operation], order: Vec<usize>, work_item: usize) {
+    let tmp = TempDir::new().unwrap();
+    let folder = dunce::canonicalize(tmp.path()).unwrap();
+    let mut r = UnitRepository::make(&folder, &[(0, false); 3]);
+    for operation in operations {
+        r.apply(operation).unwrap();
+    }
+    r.order = order;
+    r.rebase(work_item).unwrap();
+}
+
+#[test]
+fn a_commit_that_only_the_branch_of_another_work_item_explains_makes_a_guess() {
+    // `a` starts from the branch of `b`, which goes above it, and git loses the record that
+    // the first commit was made for `b`.
+    let started_from_above = [
+        Operation::Commit(1),
+        Operation::StartOn {
+            work_item: 0,
+            other: 1,
+        },
+        Operation::Commit(0),
+        Operation::Commit(1),
+        Operation::LoseReflog(1),
+        Operation::BaseWork,
+    ];
+    check_history(&started_from_above, vec![0, 1, 2], 0);
+
+    // `b` starts from the first of two commits of `a` that one rebase made. The record of `a`
+    // names only the second one.
+    let started_from_rebased = [
+        Operation::Commit(0),
+        Operation::Commit(0),
+        Operation::BaseWork,
+        Operation::Rebase(0),
+        Operation::TakeBack(0),
+        Operation::StartOn {
+            work_item: 1,
+            other: 0,
+        },
+        Operation::Commit(1),
+        Operation::Commit(0),
+        Operation::Commit(2),
+        Operation::SwapOrder(0),
+        Operation::Read(1),
+    ];
+    check_history(&started_from_rebased, vec![2, 1, 0], 1);
 }
 
 proptest! {

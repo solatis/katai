@@ -172,12 +172,37 @@ pub fn find_fork_point(
     read_commit_id(git, folder, &arguments)
 }
 
+/// Reads git's record of what moved the branch `reference`, the reflog, the latest first: the
+/// commit that each action left the branch on, and the action. `reference` is the full name of
+/// a branch that exists.
+fn read_branch_record(
+    git: &Git,
+    folder: &Path,
+    reference: &str,
+) -> Result<Vec<(CommitId, String)>, GitQueryError> {
+    let arguments = ["reflog", "show", "--format=%H %gs", reference];
+    let output = git.read_text(folder, &arguments)?;
+    output
+        .lines()
+        .filter_map(|line| line.split_once(' '))
+        .map(|(id, action)| {
+            let commit = CommitId::try_from(id.to_owned())
+                .map_err(|e| GitQueryError::unexpected_output(folder, &arguments, &e.text))?;
+            Ok((commit, action.to_owned()))
+        })
+        .collect()
+}
+
+/// What stands in the action of a finished rebase, as in
+/// `rebase (finish): refs/heads/cursor onto 9e01d4a...`.
+const FINISHED_REBASE_KEY: &str = "(finish): ";
+
 /// Says whether the action `action` of git made the commit `commit` that it left a branch on,
-/// as `commit: read the cursor` and `rebase (finish): refs/heads/cursor onto 9e01d4a...` do.
-/// Other actions put a branch on a commit that was there before.
+/// as `commit: read the cursor` and a finished rebase do. Other actions put a branch on a
+/// commit that was there before.
 fn makes_commit(action: &str, commit: &CommitId) -> bool {
     // A rebase of a branch without a commit of its own ends on the commit that it goes onto.
-    let is_rebase = action.contains("(finish): ") && !action.ends_with(commit.as_str());
+    let is_rebase = action.contains(FINISHED_REBASE_KEY) && !action.ends_with(commit.as_str());
     // A merge that only moves the branch forward says `Fast-forward` in this place.
     let is_merge = action.contains(": Merge made by ");
     let makers = ["commit", "cherry-pick", "revert", "am: "];
@@ -185,26 +210,46 @@ fn makes_commit(action: &str, commit: &CommitId) -> bool {
 }
 
 /// Lists the commits that were made on the branch `reference`, the latest first, by git's
-/// record of what moved the branch, the reflog. `reference` is the full name of a branch
-/// that exists. A commit is missing where git lost that part of the record, and where it
-/// was made without a branch and the branch was put on it later. Of the commits that one
-/// rebase made only the last is there.
+/// record of what moved the branch. `reference` is the full name of a branch that exists. A
+/// commit is missing where git lost that part of the record, and where it was made without a
+/// branch and the branch was put on it later. Of the commits that one rebase made only the
+/// last is there.
 pub fn list_commits_made_on_branch(
     git: &Git,
     folder: &Path,
     reference: &str,
 ) -> Result<Vec<CommitId>, GitQueryError> {
-    let arguments = ["reflog", "show", "--format=%H %gs", reference];
-    let output = git.read_text(folder, &arguments)?;
-    let mut made = Vec::new();
-    for (id, action) in output.lines().filter_map(|line| line.split_once(' ')) {
-        let commit = CommitId::try_from(id.to_owned())
-            .map_err(|e| GitQueryError::unexpected_output(folder, &arguments, &e.text))?;
-        if makes_commit(action, &commit) {
-            made.push(commit);
+    let record = read_branch_record(git, folder, reference)?;
+    Ok(record
+        .into_iter()
+        .filter(|(commit, action)| makes_commit(action, commit))
+        .map(|(commit, _)| commit)
+        .collect())
+}
+
+/// Lists the commits that the rebases of the branch `reference` put on their new base, by
+/// git's record of what moved the branch. It has all commits of each rebase, and so also those
+/// of another branch that a rebase carried along.
+pub fn list_commits_rebased_on_branch(
+    git: &Git,
+    folder: &Path,
+    reference: &str,
+) -> Result<Vec<CommitId>, GitQueryError> {
+    let mut rebased = Vec::new();
+    for (commit, action) in read_branch_record(git, folder, reference)? {
+        let Some((_, onto)) = action.rsplit_once(" onto ") else {
+            continue;
+        };
+        if !action.contains(FINISHED_REBASE_KEY) {
+            continue;
+        }
+        // The record keeps `commit` alive and not the base, which git can have removed.
+        if let Some(onto) = find_commit(git, folder, onto)? {
+            let of_rebase = list_commits(git, folder, &commit, &onto)?;
+            rebased.extend(of_rebase.into_iter().map(|c| c.commit));
         }
     }
-    Ok(made)
+    Ok(rebased)
 }
 
 /// Says whether `descendant` is `ancestor` or has it in its history.
