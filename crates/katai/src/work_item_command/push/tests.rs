@@ -179,12 +179,14 @@ impl Scene {
             &e.to_string(),
             &["git did not push: ", "a reason; ", "one more"],
         );
+        assert!(!e.to_string().contains("step 1"), "{e}");
         assert_eq!(e.to_string().lines().count(), 1);
     }
 }
 
-/// The shell commands of a hook that refuses a push.
-const REFUSING_HOOK: &str = "echo 'a reason' >&2\necho 'one more' >&2\nexit 1";
+/// The shell commands of a hook that refuses a push. It prints more lines than the error has.
+const REFUSING_HOOK: &str = "for n in 1 2 3 4 5 6; do echo \"step $n\" >&2; done\n\
+    echo 'a reason' >&2\necho 'one more' >&2\nexit 1";
 
 /// The rows on a push that goes through.
 const PUSH_ROWS: &[SceneRow] = &[
@@ -406,6 +408,40 @@ const PUSH_ROWS: &[SceneRow] = &[
         },
     },
     SceneRow {
+        name: "a call is refused after somebody deleted the branch, and the next one names what is gone",
+        run: |s| {
+            let [first, second] = s.start_stack();
+            s.push("a", &HostAnswer::Unreadable);
+            run_git(&s.git, &s.origin_folder(), &["branch", "-D", "low"]);
+            s.git_in_worktree(&["switch", "-q", "low"]);
+            s.git_in_worktree(&["reset", "-q", "--hard", "origin/main"]);
+            let refusal = PushWorkItemRefusal::NoOwnCommits {
+                branch: branch("low"),
+                base: branch("main"),
+            };
+            s.expect_push_refusal("a", &HostAnswer::Unreadable, &refusal);
+            commit_file(&s.git, &s.worktree, "low-3.rs", "fn low() {}\n");
+            s.push_without("a", &HostAnswer::Unreadable, &[&first, &second]);
+        },
+    },
+    SceneRow {
+        name: "somebody commits to the branch while git pushes it",
+        run: |s| {
+            let [_, low] = s.start_stack();
+            s.git_in_worktree(&["switch", "-q", "low"]);
+            let report_line = |line: &str| {
+                if line.contains("git pushes") {
+                    commit_file(&s.git, &s.worktree, "low-3.rs", "fn low() {}\n");
+                }
+            };
+            let o = s
+                .push_as_called(&s.push_call("a"), &NO_PULL_REQUEST, report_line)
+                .unwrap();
+            assert_eq!(o.commit, low);
+            assert_eq!(s.find_remote_commit("low"), Some(low));
+        },
+    },
+    SceneRow {
         name: "the session puts its own commit on one of somebody else and rebases both",
         run: |s| {
             s.start_stack();
@@ -589,6 +625,32 @@ const STACK_ROWS: &[SceneRow] = &[
             s.push("a", &NO_PULL_REQUEST);
         },
     },
+    SceneRow {
+        name: "a work item above was started at a commit that the host added, and has none",
+        run: |s| {
+            s.start_stack();
+            s.push("a", &NO_PULL_REQUEST);
+            s.git_in_worktree(&["switch", "-q", "--detach", "low"]);
+            let of_host = commit_file(&s.git, &s.worktree, "host.rs", "fn host() {}\n");
+            s.git_in_worktree(&["push", "-q", "origin", "HEAD:refs/heads/low"]);
+            s.git_in_worktree(&["switch", "-q", "low"]);
+            s.git_in_worktree(&["merge", "-q", "--ff-only", "origin/low"]);
+            s.git_in_worktree(&["branch", "-q", "--force", "up", "low"]);
+            commit_file(&s.git, &s.worktree, "low-3.rs", "fn low() {}\n");
+            // Nothing says on which of the two branches the commit belongs, so the agent looks.
+            let refusal = PushWorkItemRefusal::PossibleOtherWorkItemCommits {
+                commits: vec![(of_host, slug("b"))],
+            };
+            s.expect_push_refusal("a", &NO_PULL_REQUEST, &refusal);
+            let confirmed = PushWorkItemCall {
+                are_commits_confirmed: true,
+                ..s.push_call("a")
+            };
+            s.push_as_called(&confirmed, &NO_PULL_REQUEST, |_| ())
+                .unwrap();
+            assert_eq!(s.find_remote_commit("low"), Some(s.head_of("low")));
+        },
+    },
 ];
 
 /// The rows on a push that fails.
@@ -619,6 +681,11 @@ const PUSH_FAILURE_ROWS: &[SceneRow] = &[
             let values = "the branch `low`, the base `main` and the title \"a title\".";
             expect_in(&output.text, &["the skill `open-it`", values]);
             assert_eq!(s.read_all_that_push_changes(), before);
+            // The skill gets no work item that katai would refuse without the network.
+            s.set_status("a", WorkItemStatus::Merged);
+            let e = s.fail_command("s1", "a");
+            expect_in(&e.to_string(), &["`a` is merged"]);
+            s.set_status("a", WorkItemStatus::Approved);
 
             s.set_setting("pull_request_skill: none");
             let output = push_work_item(&i, CHECKS_OF_TESTS, &s.push_call("a"), |_| ()).unwrap();
@@ -670,6 +737,18 @@ const PUSH_FAILURE_ROWS: &[SceneRow] = &[
             s.expect_push_refusal("a", &HostAnswer::PullRequests(&host), &refusal);
             s.set_status("a", WorkItemStatus::Merged);
             s.expect_push_refusal("a", &NO_PULL_REQUEST, &merged);
+        },
+    },
+    SceneRow {
+        name: "the plan names a base that the unit does not have",
+        run: |s| {
+            s.start_stack();
+            s.write_plan_with_needs("b", "up", "lwo", "a");
+            let refusal = PushWorkItemRefusal::UnknownBase {
+                work_item: slug("b"),
+                base: branch("lwo"),
+            };
+            s.expect_push_refusal("b", &NO_PULL_REQUEST, &refusal);
         },
     },
     SceneRow {
@@ -749,9 +828,32 @@ const PUSH_FAILURE_ROWS: &[SceneRow] = &[
                 .push_as_called(&s.push_call("a"), &NO_PULL_REQUEST, report_line)
                 .unwrap_err();
             assert!(matches!(e, PushWorkItemError::Push { .. }), "{e:?}");
-            expect_in(&e.to_string(), &["low -> low"]);
+            expect_in(&e.to_string(), &["-> low (stale info)"]);
             assert_eq!(s.find_remote_commit("low"), Some(other));
             assert_eq!(s.activities(), []);
+        },
+    },
+    SceneRow {
+        name: "somebody else pushes during the call, and another worktree fetches it",
+        run: |s| {
+            s.start_stack();
+            s.push("a", &NO_PULL_REQUEST);
+            s.git_in_worktree(&["switch", "-q", "--detach", "low"]);
+            let other = commit_file(&s.git, &s.worktree, "host.rs", "fn host() {}\n");
+            s.git_in_worktree(&["switch", "-q", "low"]);
+            s.git_in_worktree(&["commit", "-q", "--amend", "-m", "once more"]);
+            let report_line = |line: &str| {
+                if line.contains("git pushes") {
+                    // This push moves `origin/low` too, as a fetch would.
+                    let refspec = format!("{}:refs/heads/low", other.as_str());
+                    run_git(&s.git, &s.worktree, &["push", "-q", "origin", &refspec]);
+                }
+            };
+            let e = s
+                .push_as_called(&s.push_call("a"), &NO_PULL_REQUEST, report_line)
+                .unwrap_err();
+            assert!(matches!(e, PushWorkItemError::Push { .. }), "{e:?}");
+            assert_eq!(s.find_remote_commit("low"), Some(other));
         },
     },
 ];

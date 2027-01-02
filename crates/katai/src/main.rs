@@ -366,9 +366,11 @@ enum WorkItemCommand {
     ///
     /// It says on standard error before it waits for git, because git may wait for the
     /// owner's key. There it also names each commit that the last push had and the branch no
-    /// longer has, other than an edited one, and pushes all the same.
+    /// longer has, and pushes all the same. It does not name an edited commit, a merge, or a
+    /// commit that is on the branch of another work item, unless that one lies above.
     ///
-    /// It pushes nothing where the plan is not approved, where the work item is merged or its
+    /// It pushes nothing where the plan is not approved or its line `Base:` names no branch of
+    /// the unit, where the work item is merged or its
     /// pull request closed, where a rebase or another operation of git is not finished in its
     /// worktree, and where somebody else pushed a commit that the branch never had. It also
     /// pushes nothing where the work item below has to be pushed first, and where the pull

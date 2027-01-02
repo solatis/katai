@@ -12,8 +12,8 @@ use std::path::{Path, PathBuf};
 use jiff::Timestamp;
 
 use crate::branch_points::{
-    BranchPoint, BranchTip, WorkItemStack, find_base_branch_tip, find_branch_point,
-    find_branch_tip, list_work_items_above,
+    BranchPoint, WorkItemStack, find_base_branch_tip, find_branch_point, find_branch_tip,
+    list_work_items_above,
 };
 use crate::checks::{CheckDefinition, CheckTarget, CheckTask, count_findings};
 use crate::checks_report::{
@@ -259,22 +259,6 @@ struct CommitAttribution {
     are_all_own: bool,
 }
 
-/// Returns the commits that git's record gives to the branch with the head `tip`, and that head.
-/// Where it is also `head`, the head of the work item that is asked about, the record alone
-/// counts.
-fn list_recorded_commits(
-    git: &Git,
-    folder: &Path,
-    tip: &BranchTip,
-    head: &CommitId,
-) -> Result<Vec<CommitId>, GitQueryError> {
-    let mut commits = list_commits_made_on_branch(git, folder, &tip.reference)?;
-    // The head counts also where the record is lost. Where it is the head of both branches,
-    // nothing says whose it is.
-    commits.extend((tip.commit != *head).then(|| tip.commit.clone()));
-    Ok(commits)
-}
-
 /// Reads to which work item each of the commits belongs that `w` has after `start`.
 fn read_commit_attribution(
     git: &Git,
@@ -299,7 +283,10 @@ fn read_commit_attribution(
         let Some(tip) = find_branch_tip(git, folder, &header.branch)? else {
             continue;
         };
-        let others = list_recorded_commits(git, folder, &tip, &w.head)?;
+        let mut others = list_commits_made_on_branch(git, folder, &tip.reference)?;
+        // The head of the other one counts also where its record is lost. Where it is the
+        // head of this one too, nothing says whose it is.
+        others.extend((tip.commit != w.head).then(|| tip.commit.clone()));
         let index = commits.iter().rposition(|c| others.contains(&c.commit));
         if let Some(index) = index.filter(|index| Some(*index) > last_index) {
             last_index = Some(index);
@@ -572,11 +559,10 @@ fn select_commits_without_copy(
 /// is not below its own. Each list has the oldest commit first.
 #[derive(Debug, PartialEq, Eq)]
 pub struct OtherWorkItemCommits {
-    /// git's record says that they were made on the branch of the other one, or they are the
-    /// head of that branch.
+    /// git's record says that they were made on the branch of the other one.
     pub certain: Vec<(CommitId, Slug)>,
     /// The other one has a commit with the same changed lines, or with the same author at the
-    /// same time, or one of its rebases made the commit.
+    /// same time, or one of its rebases made the commit, or its branch ends at the commit.
     pub possible: Vec<(CommitId, Slug)>,
 }
 
@@ -599,11 +585,13 @@ pub fn find_other_work_item_commits(
     // 2. We pass over each work item below that is not merged, because its commits may be there.
     //    One that is merged counts. After a squash the branch can still have its old commits,
     //    and the pull request would show them again.
-    // 3. We ask git's record of the other branch, and whether its head is there. Both are
+    // 3. We ask git's record which commits were made on the other branch, and these are
     //    certain. An earlier version of a commit is in the record too.
-    // 4. We compare the rest with the commits that the other one has now, and with those that
-    //    its rebases made. This is no proof, because two commits can look alike and a rebase
-    //    can carry a commit of another work item along. A work item above starts with the
+    // 4. We compare the rest with the head of the other one, with the commits that it has now
+    //    and with those that its rebases made. This is no proof. Two commits can look alike, a
+    //    rebase can carry a commit of another work item along, and a work item without a commit
+    //    of its own has the commit that it was started from as its head. A work item above
+    //    starts with the
     //    commits of this one. So we pass over it where it holds the head of this one, and also
     //    over the commits that a rebase of this one made, of which the one above can have an
     //    old copy.
@@ -634,14 +622,8 @@ pub fn find_other_work_item_commits(
             continue;
         };
         // 3. ask the record
-        let recorded = list_recorded_commits(git, folder, &tip, head)?;
-        // A work item above that has no commit yet can have been started from a commit that a
-        // rebase of this one made. That commit is its head, and is still one of this work item.
-        let is_start = |c: &CommitId| *c == tip.commit && rebased.contains(c);
-        for c in shown
-            .iter()
-            .filter(|c| recorded.contains(c) && !is_start(c))
-        {
+        let recorded = list_commits_made_on_branch(git, folder, &tip.reference)?;
+        for c in shown.iter().filter(|c| recorded.contains(c)) {
             certain.entry(c.as_str()).or_insert(other);
         }
         // 4. compare the rest
@@ -656,7 +638,7 @@ pub fn find_other_work_item_commits(
         let is_alike = |c: &CommitId| {
             let has_copy =
                 compared.patches.iter().any(|p| p.commit == *c) && !without_copy.contains(c);
-            has_copy || rebased_by_other.contains(c)
+            has_copy || *c == tip.commit || rebased_by_other.contains(c)
         };
         for c in &shown {
             if is_alike(c) && !(is_above && rebased.contains(c)) {
@@ -711,8 +693,9 @@ fn find_earlier_commits(
 
 /// Lists the commits that the work item `slug` had at its last push, whose commit is `pushed`,
 /// and that `head`, the head of its branch, has no more, the oldest first. An edited commit is
-/// not among them, and neither is a merge or a commit that changes nothing. Where nothing was
-/// pushed, the newest of `tasks` that hands out its change says what it had.
+/// not among them, and neither is a merge, a commit that changes nothing or one that another
+/// work item has, other than one above. Where nothing was pushed, the newest of `tasks` that
+/// hands out its change says what it had.
 pub fn find_dropped_commits(
     git: &Git,
     i: &WorkItemReportInput,

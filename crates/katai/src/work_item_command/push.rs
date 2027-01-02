@@ -47,6 +47,12 @@ pub enum PushWorkItemRefusal {
     MissingBodyFile {
         file: PathBuf,
     },
+    /// The line `Base:` of the plan names `base`, which is neither the unit's base nor the
+    /// branch of a work item.
+    UnknownBase {
+        work_item: Slug,
+        base: BranchName,
+    },
     /// Its status or its pull request says so.
     WorkItemMerged {
         work_item: Slug,
@@ -106,6 +112,9 @@ impl fmt::Display for PushWorkItemRefusal {
                     file.display()
                 )
             }
+            Self::UnknownBase { work_item, base } => format!(
+                "the plan of `{work_item}` has the line `Base: {base}`, which names neither the unit's base nor the branch of a work item. Correct that line first"
+            ),
             Self::WorkItemMerged { work_item } => {
                 format!("`{work_item}` is merged, so a push would change nothing")
             }
@@ -231,13 +240,28 @@ fn wrap_other(e: impl Into<Box<dyn Error>>) -> PushWorkItemError {
 }
 
 /// Refuses the push for a reason that is known without the network, and returns the commit of
-/// the local branch of the work item `slug` with the plan `h`.
+/// the local branch of the work item `slug` with the plan `h`. `body_file` has the text of its
+/// pull request.
 fn check_local_state(
     git: &Git,
     i: &WorkItemReportInput,
     slug: &Slug,
     h: &PlanHeader,
+    body_file: Option<&Path>,
 ) -> Result<CommitId, PushWorkItemError> {
+    if let Some(file) = body_file.filter(|f| !f.is_file()) {
+        let file = file.to_path_buf();
+        return Err(PushWorkItemError::Refused(
+            PushWorkItemRefusal::MissingBodyFile { file },
+        ));
+    }
+    let (s, base) = (&i.stack, &h.base_branch);
+    if *base != s.unit_base_branch.name && s.plan_headers.values().all(|p| p.branch != *base) {
+        let (work_item, base) = (slug.clone(), base.clone());
+        return Err(PushWorkItemError::Refused(
+            PushWorkItemRefusal::UnknownBase { work_item, base },
+        ));
+    }
     let state = i.pull_requests.get(slug).map(|p| p.state);
     if i.stack.merged_into_unit_base.contains(slug) || state == Some(PullRequestState::Merged) {
         let work_item = slug.clone();
@@ -410,14 +434,22 @@ fn check_shown_commits(
     Ok(())
 }
 
-/// Pushes `branch` to `origin`, also where it was rewritten.
-fn push_branch(git: &Git, folder: &Path, branch: &BranchName) -> Result<(), PushWorkItemError> {
+/// Pushes `commit`, the head of `branch`, to the branch of that name on `origin`, also where
+/// the branch was rewritten.
+fn push_commit(
+    git: &Git,
+    folder: &Path,
+    branch: &BranchName,
+    commit: &CommitId,
+) -> Result<(), PushWorkItemError> {
     let local = local_branch_reference(branch);
     // A clone of one branch does not move `origin/<branch>` with the push of another one,
     // unless the call names the target.
     let target = origin_branch_reference(branch);
     let setting = format!("remote.origin.fetch=+{local}:{target}");
-    let refspec = format!("{local}:{local}");
+    // An agent can commit to the branch while git waits for the owner's key. The push names the
+    // commit, so that nothing reaches the remote that was not checked.
+    let refspec = format!("{}:{local}", commit.as_str());
     let arguments = [
         "-c",
         &setting,
@@ -526,8 +558,8 @@ fn check_and_push_branch(
     // We refuse everything that can be refused, and push only then. So a refused call changes
     // nothing on the remote and writes no event.
     //
-    // 1. We refuse what needs no network: a file of a text that is not there, a merged work
-    //    item, a closed pull request and a missing branch.
+    // 1. We refuse what needs no network: a file of a text that is not there, a base that the
+    //    unit does not have, a merged work item, a closed pull request and a missing branch.
     // 2. We fetch the branch, and refuse a push over a commit of somebody else. This comes
     //    before the report on the work item, which takes the branch of `origin` for the head
     //    where that one is ahead.
@@ -547,27 +579,14 @@ fn check_and_push_branch(
     //    where the push fails.
 
     // 1. refuse what needs no network
-    if let Some(file) = c.body_file.as_ref().filter(|f| !f.is_file()) {
-        let file = file.clone();
-        return Err(PushWorkItemError::Refused(
-            PushWorkItemRefusal::MissingBodyFile { file },
-        ));
-    }
     let (git, folder, branch) = (&cx.git, &input.main_worktree, &h.branch);
-    let head = check_local_state(git, input, &w.slug, h)?;
+    let head = check_local_state(git, input, &w.slug, h, c.body_file.as_deref())?;
 
     // 2. fetch the branch, and look for commits of somebody else
     let is_on_origin =
         fetch_branch(git, folder, branch, &report_line).map_err(PushWorkItemError::Fetch)?;
     let last_pushed = find_origin_branch_commit(git, folder, branch).map_err(wrap_other)?;
     let pushed = last_pushed.as_ref().filter(|_| is_on_origin);
-    if !is_on_origin && last_pushed.is_some() {
-        // Somebody deleted the branch on the remote. git refuses every push while it still has
-        // the old commit for `origin/<branch>`.
-        let reference = origin_branch_reference(branch);
-        git.run(folder, &["update-ref", "-d", &reference])
-            .map_err(wrap_other)?;
-    }
     if let Some(remote) = pushed {
         check_remote_commits(git, folder, branch, &head, remote)?;
     }
@@ -613,10 +632,18 @@ fn check_and_push_branch(
     let was_pushed = pushed != Some(&head);
     let mut warnings = Vec::new();
     if was_pushed {
+        if !is_on_origin && last_pushed.is_some() {
+            // Somebody deleted the branch on the remote. git refuses every push while it still
+            // has the old commit for `origin/<branch>`. A call that is refused before this line
+            // keeps that commit, so that a later call can still name what is gone.
+            let reference = origin_branch_reference(branch);
+            git.run(folder, &["update-ref", "-d", &reference])
+                .map_err(wrap_other)?;
+        }
         report_line(&format!(
             "git pushes `{branch}` to `origin`. It may need the owner's key, such as the touch of a security key."
         ));
-        push_branch(git, folder, branch)?;
+        push_commit(git, folder, branch, &head)?;
         let activity = WorkItemActivity::Pushed {
             commit: head.clone(),
             findings: (!tasks.is_empty()).then(|| count_findings(tasks)),
@@ -799,27 +826,26 @@ fn apply_pull_request_action(
 }
 
 /// Returns what the repository asks of the text of a pull request, which is `format`, where the
-/// call gave none and `a` leads to a pull request without one.
+/// call gave none and the pull request has none after `a`, or may have none.
 fn format_missing_text(a: &PullRequestAction, format: &FreeText) -> Option<String> {
-    let next = match a {
+    let first = match a {
         PullRequestAction::Open { .. } => {
-            " Write it into a file, and call this command again with `--body-file <path>`."
+            "The pull request needs a text. Write it into a file, and call this command again with `--body-file <path>`."
         }
-        PullRequestAction::AskSession { .. } => "",
+        PullRequestAction::AskSession { .. } => "Write its text where it has none.",
         PullRequestAction::Update { .. } | PullRequestAction::Keep => return None,
     };
     // The setting stands last, because it can have several lines and need not end in a full stop.
     let format = format.to_text();
-    Some(format!(
-        "The pull request needs a text.{next} The repository asks for this: {format}"
-    ))
+    Some(format!("{first} The repository asks for this: {format}"))
 }
 
 /// Runs `katai work-item push`: pushes the branch of a work item, and opens its draft pull
 /// request or changes the open one. Where a skill takes the steps on pull requests it pushes
-/// nothing, and the output says what the skill needs. `definitions` are the checks that katai has. `report_line`
-/// gets a line before each wait for git, because git can wait for the owner, one before `gh`
-/// changes something on the host, and one on the commits that are gone since the last push.
+/// nothing, and the output says what the skill needs. `definitions` are the checks that katai
+/// has. `report_line` gets a line before each wait for git, because git can wait for the owner,
+/// one before `gh` changes something on the host, and one on the commits that are gone since
+/// the last push.
 pub fn push_work_item(
     i: &CommandInput,
     definitions: &'static [CheckDefinition],
@@ -841,6 +867,7 @@ pub fn push_work_item(
     // This comes after the check of the approval, because the skill would otherwise push a plan
     // that is not approved.
     if let Some(skill) = cx.settings.resolve(&PULL_REQUEST_SKILL).cloned().flatten() {
+        check_local_state(&cx.git, &input, &w.slug, &h, body_file)?;
         return Ok(PushWorkItemOutput {
             text: format_skill_handover(skill, &h, &base, body_file),
             warnings: Vec::new(),
@@ -859,7 +886,11 @@ pub fn push_work_item(
             lines.extend(format.and_then(|f| format_missing_text(action, f)));
         })
         .err()
-        .map(|e| format!("the branch is on `origin`, and {e}. The same call tries again"));
+        .map(|e| {
+            format!(
+                "the branch is on `origin`, and {e}. Call the command again once the reason is gone"
+            )
+        });
     Ok(PushWorkItemOutput {
         text: lines.join("\n"),
         warnings: outcome.warnings,

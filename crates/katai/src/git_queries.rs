@@ -1,5 +1,5 @@
-//! Reads of commits, diffs and worktrees through git. None of them changes the
-//! repository.
+//! Reads of commits, diffs and worktrees through git. None of them changes a
+//! branch, a worktree or a setting of the repository.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -266,7 +266,8 @@ pub fn is_ancestor(
 }
 
 /// Says whether git finds a conflict where it merges `a` and `b`. It changes no branch and no
-/// worktree. A git before 2.38 cannot answer, which is an error.
+/// worktree, and leaves the merged files in git's store, which git cleans up later. A git
+/// before 2.38 cannot answer, which is an error.
 pub fn has_merge_conflict(
     git: &Git,
     folder: &Path,

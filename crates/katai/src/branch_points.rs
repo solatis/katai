@@ -5,7 +5,8 @@
 //!
 //! The checks use the answers to say what a reader has below the change that it reads. A
 //! reader is a subagent that reads a change for a check. The commands `list` and `start` of
-//! `katai work-item` use them to say where a branch has to lie.
+//! `katai work-item` use them to say where a branch has to lie, and its command `push` to
+//! say what a branch lost and what its pull request would show.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
