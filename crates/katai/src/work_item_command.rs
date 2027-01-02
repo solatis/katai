@@ -490,16 +490,102 @@ fn choose_start_point(
     }
 }
 
+/// Why a branch of `origin` was not fetched.
+#[derive(Debug)]
+pub enum BranchFetchError {
+    /// `git fetch` failed for `branch`.
+    Fetch {
+        branch: BranchName,
+        source: Box<ProgramExecutionError>,
+    },
+    /// git gave no answer to a question about the repository.
+    Query(GitQueryError),
+}
+
+impl fmt::Display for BranchFetchError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Fetch { branch, source } => {
+                write!(f, "git did not fetch `{branch}`: {}", source.reason())
+            }
+            Self::Query(e) => e.fmt(f),
+        }
+    }
+}
+
+impl Error for BranchFetchError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Fetch { source, .. } => Some(&**source),
+            Self::Query(e) => Some(e),
+        }
+    }
+}
+
+/// The exit status by which `git ls-remote --exit-code` says that the remote has no such branch.
+const NO_SUCH_REMOTE_BRANCH: i32 = 2;
+
+/// Fetches `branch` from `origin`, and returns whether `origin` has it. Where the repository
+/// has no `origin`, or `origin` no such branch, there is nothing to fetch. git can then still
+/// have the commit of an earlier fetch. `report_wait` gets the line on the wait before git
+/// starts.
+fn fetch_branch(
+    git: &Git,
+    main_worktree: &Path,
+    branch: &BranchName,
+    report_wait: impl Fn(&str),
+) -> Result<bool, BranchFetchError> {
+    let remotes = git
+        .read_text(main_worktree, &["remote"])
+        .map_err(BranchFetchError::Query)?;
+    if !remotes.lines().any(|name| name == "origin") {
+        return Ok(false);
+    }
+    let find_commit_of_origin =
+        || find_origin_branch_commit(git, main_worktree, branch).map_err(BranchFetchError::Query);
+    let before = find_commit_of_origin()?;
+    report_wait(&format!(
+        "git fetches `{branch}` from `origin`. It may need the owner's key, such as the touch of a security key."
+    ));
+    let arguments = compose_fetch_arguments(branch);
+    let Err(source) = git.run(main_worktree, &arguments.each_ref().map(String::as_str)) else {
+        return Ok(true);
+    };
+    // Of two fetches at the same moment git lets one move the branch, and the other one fails.
+    // Work items that are started side by side do this whenever somebody pushed to the base.
+    if find_commit_of_origin()? != before {
+        return Ok(true);
+    }
+    // git gives the same exit status for a branch that is missing and for a remote that does
+    // not answer. Only this command tells the two apart. On the remote the branch has the full
+    // name that a local one has here. Whatever else this command says, the failed fetch is
+    // what the caller has to hear of.
+    let ask = [
+        "ls-remote",
+        "--exit-code",
+        "origin",
+        &local_branch_reference(branch),
+    ];
+    match git.run(main_worktree, &ask) {
+        Err(ProgramExecutionError::UnsuccessfulExit { status, .. })
+            if status.code() == Some(NO_SUCH_REMOTE_BRANCH) =>
+        {
+            Ok(false)
+        }
+        _ => Err(BranchFetchError::Fetch {
+            branch: branch.clone(),
+            source: Box::new(source),
+        }),
+    }
+}
+
 /// Why `katai work-item start` failed.
 #[derive(Debug)]
 pub enum StartWorkItemError {
     /// Nothing was made.
     Refused(StartWorkItemRefusal),
-    /// git could not fetch the unit's base branch `base`.
-    FetchFailed {
-        base: BranchName,
-        source: Box<ProgramExecutionError>,
-    },
+    /// The unit's base branch was not fetched, and the new branch has to start from it.
+    Fetch(BranchFetchError),
     /// What a function that the command called returned, such as the error of a plan that
     /// cannot be read.
     Other(Box<dyn Error>),
@@ -509,9 +595,7 @@ impl fmt::Display for StartWorkItemError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Refused(r) => r.fmt(f),
-            Self::FetchFailed { base, source } => {
-                write!(f, "git did not fetch `{base}`: {}", source.reason())
-            }
+            Self::Fetch(e) => e.fmt(f),
             Self::Other(e) => e.fmt(f),
         }
     }
@@ -521,7 +605,7 @@ impl Error for StartWorkItemError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Refused(_) => None,
-            Self::FetchFailed { source, .. } => Some(&**source),
+            Self::Fetch(e) => Some(e),
             Self::Other(e) => Some(&**e),
         }
     }
@@ -548,62 +632,6 @@ fn check_branch_name(
             ))
         }
         Err(e) => Err(wrap_other(e)),
-    }
-}
-
-/// The exit status by which `git ls-remote --exit-code` says that the remote has no such branch.
-const NO_SUCH_REMOTE_BRANCH: i32 = 2;
-
-/// Fetches `base`, the base branch of a unit, from `origin`. Where the repository has no
-/// `origin`, or `origin` no such branch, there is nothing to fetch. `report_wait` gets the
-/// line on the wait before git starts.
-fn fetch_unit_base(
-    git: &Git,
-    main_worktree: &Path,
-    base: &BranchName,
-    report_wait: impl Fn(&str),
-) -> Result<(), StartWorkItemError> {
-    let remotes = git
-        .read_text(main_worktree, &["remote"])
-        .map_err(wrap_other)?;
-    if !remotes.lines().any(|name| name == "origin") {
-        return Ok(());
-    }
-    let find_commit_of_origin =
-        || find_origin_branch_commit(git, main_worktree, base).map_err(wrap_other);
-    let before = find_commit_of_origin()?;
-    report_wait(&format!(
-        "git fetches `{base}` from `origin`. It may need the owner's key, such as the touch of a security key."
-    ));
-    let arguments = compose_fetch_arguments(base);
-    let Err(source) = git.run(main_worktree, &arguments.each_ref().map(String::as_str)) else {
-        return Ok(());
-    };
-    // Of two fetches at the same moment git lets one move the branch, and the other one fails.
-    // Work items that are started side by side do this whenever somebody pushed to the base.
-    if find_commit_of_origin()? != before {
-        return Ok(());
-    }
-    // git gives the same exit status for a branch that is missing and for a remote that does
-    // not answer. Only this command tells the two apart. On the remote the branch has the full
-    // name that a local one has here. Whatever else this command says, the failed fetch is
-    // what the caller has to hear of.
-    let ask = [
-        "ls-remote",
-        "--exit-code",
-        "origin",
-        &local_branch_reference(base),
-    ];
-    match git.run(main_worktree, &ask) {
-        Err(ProgramExecutionError::UnsuccessfulExit { status, .. })
-            if status.code() == Some(NO_SUCH_REMOTE_BRANCH) =>
-        {
-            Ok(())
-        }
-        _ => Err(StartWorkItemError::FetchFailed {
-            base: base.clone(),
-            source: Box::new(source),
-        }),
     }
 }
 
@@ -943,11 +971,12 @@ pub fn start_work_item(
     let base = &input.stack.unit_base_branch.name;
     let starts_at_base = matches!(start_point, Some(StartPoint::UnitBase));
     if header.base_branch == *base || starts_at_base {
-        match fetch_unit_base(git, &main_worktree, base, report_wait) {
-            Err(e @ StartWorkItemError::FetchFailed { .. }) if !starts_at_base => {
+        match fetch_branch(git, &main_worktree, base, report_wait) {
+            Ok(_) => {}
+            Err(e @ BranchFetchError::Fetch { .. }) if !starts_at_base => {
                 warnings.push(format!("{e}. The task tells of the base as it was before"));
             }
-            fetched => fetched?,
+            Err(e) => return Err(StartWorkItemError::Fetch(e)),
         }
     }
 

@@ -1226,7 +1226,10 @@ const FETCH_ROWS: &[SceneRow] = &[
                 expect_in(&output.task, &["No commit yet."]);
             }
             let e = s.fail_start("s1", "b", Some("main"));
-            assert!(matches!(e, StartWorkItemError::FetchFailed { .. }), "{e:?}");
+            assert!(
+                matches!(e, StartWorkItemError::Fetch(BranchFetchError::Fetch { .. })),
+                "{e:?}"
+            );
         },
     },
     SceneRow {
