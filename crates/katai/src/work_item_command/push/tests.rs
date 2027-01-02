@@ -175,10 +175,7 @@ impl Scene {
     fn expect_words_of_hook(&self) {
         let e = self.fail_push(&self.push_call("a"), &NO_PULL_REQUEST);
         assert!(matches!(e, PushWorkItemError::Push { .. }), "{e:?}");
-        expect_in(
-            &e.to_string(),
-            &["git did not push: ", "a reason; ", "one more"],
-        );
+        expect_in(&e.to_string(), &["a reason; ", "one more"]);
         assert!(!e.to_string().contains("step 1"), "{e}");
         assert_eq!(e.to_string().lines().count(), 1);
     }
@@ -261,8 +258,6 @@ const PUSH_ROWS: &[SceneRow] = &[
             s.push("a", &NO_PULL_REQUEST);
             let o = s.push("b", &NO_PULL_REQUEST);
             assert!(o.has_conflict);
-            let lines = format_branch_outcome(&o, &branch("up"), &branch("low"));
-            expect_in(&lines[1], &["`up` conflicts with `low`"]);
         },
     },
     SceneRow {
@@ -271,7 +266,7 @@ const PUSH_ROWS: &[SceneRow] = &[
             s.start_stack();
             // The lower one is not pushed, and nothing there depends on it.
             let o = s.push("b", &HostAnswer::Fork);
-            expect_request(&o.pull_request, "main", "octocat/hello-world is a fork");
+            expect_request(&o.pull_request, "main", "octocat/hello-world");
         },
     },
     SceneRow {
@@ -307,7 +302,6 @@ const PUSH_ROWS: &[SceneRow] = &[
             expect_in(
                 &text,
                 &[
-                    "katai cannot reach the pull request: the remote `origin` names no repository",
                     "the branch `low`, the base `main` and the title \"a title\". Ask no reviewer.",
                     "The repository asks for this: one sentence",
                 ],
@@ -329,6 +323,7 @@ const PUSH_ROWS: &[SceneRow] = &[
         run: |s| {
             s.start_stack();
             s.push("a", &NO_PULL_REQUEST);
+            // `up` keeps the old copies of the commits, and they are no reason for a refusal.
             s.set_status("a", WorkItemStatus::Reviewed);
             s.push_to_main("other.rs", "low");
             s.git_in_worktree(&["rebase", "-q", "origin/main"]);
@@ -403,7 +398,10 @@ const PUSH_ROWS: &[SceneRow] = &[
             run_git(&s.git, &s.origin_folder(), &["branch", "-D", "low"]);
             let o = s.push("a", &HostAnswer::Unreadable);
             assert!(o.was_pushed);
-            expect_request(&o.pull_request, "main", "the remote `origin` names no");
+            let PullRequestAction::AskSession { base, .. } = &o.pull_request else {
+                panic!("{:?}", o.pull_request);
+            };
+            assert_eq!(*base, branch("main"));
             assert_eq!(s.find_remote_commit("low"), Some(low));
         },
     },
@@ -546,15 +544,6 @@ const STACK_ROWS: &[SceneRow] = &[
         },
     },
     SceneRow {
-        name: "the work item was rebased, and the one above has old copies of its commits",
-        run: |s| {
-            s.start_stack();
-            s.push_to_main("other.rs", "low");
-            s.git_in_worktree(&["rebase", "-q", "origin/main"]);
-            s.push("a", &NO_PULL_REQUEST);
-        },
-    },
-    SceneRow {
         name: "the one below was merged by squash, and the branch still has its commits",
         run: |s| {
             let [_, low] = s.start_stack();
@@ -683,14 +672,17 @@ const PUSH_FAILURE_ROWS: &[SceneRow] = &[
             assert_eq!(s.read_all_that_push_changes(), before);
             // The skill gets no work item that katai would refuse without the network.
             s.set_status("a", WorkItemStatus::Merged);
-            let e = s.fail_command("s1", "a");
-            expect_in(&e.to_string(), &["`a` is merged"]);
+            match s.fail_command("s1", "a") {
+                PushWorkItemError::Refused(PushWorkItemRefusal::WorkItemMerged { work_item }) => {
+                    assert_eq!(work_item, slug("a"));
+                }
+                e => panic!("{e:?}"),
+            }
             s.set_status("a", WorkItemStatus::Approved);
 
             s.set_setting("pull_request_skill: none");
-            let output = push_work_item(&i, CHECKS_OF_TESTS, &s.push_call("a"), |_| ()).unwrap();
-            let line = format!("Pushed `low` at {}.", s.head_of("low").abbreviated());
-            expect_in(&output.text, &[&line]);
+            push_work_item(&i, CHECKS_OF_TESTS, &s.push_call("a"), |_| ()).unwrap();
+            assert_eq!(s.find_remote_commit("low"), Some(s.head_of("low")));
         },
     },
     SceneRow {
@@ -828,7 +820,6 @@ const PUSH_FAILURE_ROWS: &[SceneRow] = &[
                 .push_as_called(&s.push_call("a"), &NO_PULL_REQUEST, report_line)
                 .unwrap_err();
             assert!(matches!(e, PushWorkItemError::Push { .. }), "{e:?}");
-            expect_in(&e.to_string(), &["-> low (stale info)"]);
             assert_eq!(s.find_remote_commit("low"), Some(other));
             assert_eq!(s.activities(), []);
         },

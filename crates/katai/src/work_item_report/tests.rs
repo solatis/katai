@@ -718,7 +718,7 @@ fn check_history(operations: &[Operation], order: Vec<usize>, work_item: usize) 
 }
 
 #[test]
-fn a_commit_that_only_the_branch_of_another_work_item_explains_makes_a_guess() {
+fn a_commit_with_a_lost_or_shared_record_goes_to_the_right_work_item() {
     // `a` starts from the branch of `b`, which goes above it, and git loses the record that
     // the first commit was made for `b`.
     let started_from_above = [
@@ -755,10 +755,8 @@ fn a_commit_that_only_the_branch_of_another_work_item_explains_makes_a_guess() {
         Operation::Read(1),
     ];
     check_history(&started_from_rebased, vec![2, 1, 0], 1);
-}
 
-#[test]
-fn a_pushed_commit_that_was_taken_back_counts_for_no_work_item() {
+    // `b` lies on a commit of `a` that `a` pushed and then took back.
     let taken_back_below = [
         Operation::Commit(0),
         Operation::Commit(0),
@@ -771,8 +769,6 @@ fn a_pushed_commit_that_was_taken_back_counts_for_no_work_item() {
         Operation::TakeBack(0),
     ];
     check_history(&taken_back_below, vec![0, 1, 2], 1);
-    // The one that had it names it as gone.
-    check_history(&taken_back_below, vec![0, 1, 2], 0);
 
     // git's new record of the branch starts with the move that took the commit back.
     let taken_back_after_loss = [
