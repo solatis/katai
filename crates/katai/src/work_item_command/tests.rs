@@ -542,6 +542,19 @@ const WORKTREE_ROWS: &[SceneRow] = &[
         },
     },
     SceneRow {
+        name: "the session took back a commit that it had pushed",
+        run: |s| {
+            s.start_stack();
+            s.git_in_worktree(&["switch", "-q", "low"]);
+            s.git_in_worktree(&["push", "-q", "origin", "low"]);
+            s.git_in_worktree(&["reset", "-q", "--hard", "low~1"]);
+            let entry = s.read_entry("a");
+            expect_in(&entry, &["`low` has 1 commit on "]);
+            expect_not_in(&entry, &["It lacks commits", GUESS]);
+            assert_eq!(find_commands(&entry), Vec::<Vec<String>>::new());
+        },
+    },
+    SceneRow {
         name: "a rebase is open",
         run: |s| {
             expect_open_operation(s, "rebase", "origin/feed-b");

@@ -19,8 +19,8 @@ use crate::files::plan_path;
 use crate::git_queries::{
     CommitPatch, DiffTarget, WorkUnitBaseBranch, count_commits, find_commit, find_fork_point,
     find_local_branch_commit, find_merge_base, find_origin_branch_commit, has_commit, is_ancestor,
-    list_changed_files, list_commit_patches, local_branch_reference, origin_branch_reference,
-    select_unmatched_commits,
+    list_changed_files, list_commit_patches, list_commits_never_on_branch, local_branch_reference,
+    origin_branch_reference, select_unmatched_commits,
 };
 use crate::plan_header::{PlanHeader, PlanReadError, read_plan_header};
 use crate::programs::{Git, GitQueryError};
@@ -134,7 +134,12 @@ pub fn find_branch_reference(
     let is_origin_ahead = match (&local, &of_origin) {
         (None, Some(_)) => true,
         (Some(local), Some(of_origin)) if local != of_origin => {
+            // A commit that the local branch once had was taken back by the session, as with
+            // `git reset`, so it does not make the one of `origin` newer.
+            let reference = local_branch_reference(branch);
             is_ancestor(git, folder, local, of_origin)?
+                && !list_commits_never_on_branch(git, folder, &reference, local, of_origin)?
+                    .is_empty()
         }
         _ => false,
     };

@@ -293,6 +293,51 @@ pub fn list_commits(
         .collect()
 }
 
+/// How many commits one run of git gets by their ids. Windows takes no command line of more
+/// than 32767 characters, and an id has 40 or 64.
+const COMMITS_PER_RUN: usize = 400;
+
+/// Lists the commits that `to` has in its history and that the branch `reference` neither has
+/// nor ever had, the oldest first. What it had before is known from its reflog, git's record of
+/// the commits to which it pointed. `reference` is the full name of a branch that exists, and
+/// `head` is its commit. Where git lost that record, only the commits that the branch has now
+/// count as its own.
+pub fn list_commits_never_on_branch(
+    git: &Git,
+    folder: &Path,
+    reference: &str,
+    head: &CommitId,
+    to: &CommitId,
+) -> Result<Vec<CommitId>, GitQueryError> {
+    let mut unknown: Vec<CommitId> = list_commits(git, folder, to, head)?
+        .into_iter()
+        .map(|c| c.id)
+        .collect();
+    if unknown.is_empty() {
+        return Ok(unknown);
+    }
+    // The oldest entry of the record also names the commit from which it moved the branch.
+    // `git reflog` does not print that one, and the search for the fork point reads it.
+    let oldest = find_fork_point(git, folder, reference, to)?;
+    let record: BTreeSet<String> = read_reflog(git, folder, reference)?
+        .into_iter()
+        .map(|(commit, _)| commit)
+        .chain(oldest)
+        .map(|commit| format!("^{}", commit.as_str()))
+        .collect();
+    let record: Vec<String> = record.into_iter().collect();
+    for excluded in record.chunks(COMMITS_PER_RUN) {
+        let arguments: Vec<&str> = ["rev-list", to.as_str()]
+            .into_iter()
+            .chain(excluded.iter().map(String::as_str))
+            .collect();
+        let output = git.read_text(folder, &arguments)?;
+        let left: BTreeSet<&str> = output.lines().collect();
+        unknown.retain(|c| left.contains(c.as_str()));
+    }
+    Ok(unknown)
+}
+
 /// Counts the commits that `to` has in its history, `to` among them, and `without` has
 /// not. Where `without` is `None` it counts all of them.
 pub fn count_commits(

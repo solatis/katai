@@ -51,9 +51,10 @@ enum Operation {
         changes_lines: bool,
         is_detached: bool,
     },
-    /// The last commit is taken back, unless it is pushed.
+    /// The last commit is taken back, also where it is pushed.
     TakeBack(usize),
-    /// A work item without a commit is started again, from the branch of `other`.
+    /// A work item without a commit that was never pushed is started again, from the branch of
+    /// `other`.
     StartOn {
         work_item: usize,
         other: usize,
@@ -276,14 +277,27 @@ impl UnitRepository {
     }
 
     fn take_back_commit(&mut self, work_item: usize) {
-        // The list asks the session to take a pushed commit from `origin` again.
-        if self.pull_requests.contains_key(&slug_of(work_item)) {
-            return;
-        }
         if self.commits[work_item].pop().is_some() {
             self.run(&["switch", "-q", &name_branch(work_item)]);
             self.run(&["reset", "-q", "--hard", "HEAD~1"]);
         }
+    }
+
+    /// Makes git lose its record of the branch of `work_item`.
+    fn lose_reflog(&self, work_item: usize) {
+        let branch = name_branch(work_item);
+        let head = self.commit_of(&branch);
+        let pushed = format!("refs/remotes/origin/{branch}");
+        let pushed = find_commit(&self.git, &self.folder, &pushed).unwrap();
+        // Only the record says that the session took a pushed commit back. Without it the list
+        // takes the commit for one of somebody else, and the model says nothing of that.
+        if pushed
+            .is_some_and(|p| p != head && is_ancestor(&self.git, &self.folder, &head, &p).unwrap())
+        {
+            return;
+        }
+        // An earlier operation can have removed it already.
+        let _ = fs::remove_file(self.folder.join(format!(".git/logs/refs/heads/{branch}")));
     }
 
     /// Starts `work_item`, which has no commit, from the branch of `other`.
@@ -602,7 +616,8 @@ impl UnitRepository {
                 if work_item != other
                     && is_open(work_item)
                     && is_open(other)
-                    && self.commits[*work_item].is_empty() =>
+                    && self.commits[*work_item].is_empty()
+                    && !self.pull_requests.contains_key(&slug_of(*work_item)) =>
             {
                 self.start_on(*work_item, *other);
             }
@@ -625,11 +640,7 @@ impl UnitRepository {
             }
             Operation::Read(w) if is_open(w) => self.give_to_reader(*w),
             Operation::Merge { is_squash } => self.merge_lowest(*is_squash)?,
-            Operation::LoseReflog(w) => {
-                let log = format!(".git/logs/refs/heads/{}", name_branch(*w));
-                // An earlier operation can have removed it already.
-                let _ = fs::remove_file(self.folder.join(log));
-            }
+            Operation::LoseReflog(w) => self.lose_reflog(*w),
             // The history was drawn without a look at what is there, so an operation can name a
             // merged work item, which does not change any more, or have nothing to work on.
             _ => {}
@@ -689,6 +700,31 @@ fn a_commit_that_only_the_branch_of_another_work_item_explains_makes_a_guess() {
         Operation::Read(1),
     ];
     check_history(&started_from_rebased, vec![2, 1, 0], 1);
+}
+
+#[test]
+fn a_pushed_commit_that_was_taken_back_counts_for_no_work_item() {
+    let taken_back_below = [
+        Operation::Commit(0),
+        Operation::Commit(0),
+        Operation::StartOn {
+            work_item: 1,
+            other: 0,
+        },
+        Operation::Commit(1),
+        Operation::Push(0),
+        Operation::TakeBack(0),
+    ];
+    check_history(&taken_back_below, vec![0, 1, 2], 1);
+
+    // git's new record of the branch starts with the move that took the commit back.
+    let taken_back_after_loss = [
+        Operation::Commit(0),
+        Operation::LoseReflog(0),
+        Operation::Push(0),
+        Operation::TakeBack(0),
+    ];
+    check_history(&taken_back_after_loss, vec![0, 1, 2], 0);
 }
 
 proptest! {
