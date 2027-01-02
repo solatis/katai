@@ -10,7 +10,10 @@ use super::{
 };
 use crate::branch_points::find_branch_tip;
 use crate::checks::{CheckDefinition, count_findings};
-use crate::code_host::PullRequestReadError;
+use crate::code_host::{
+    NewPullRequest, PullRequestReadError, is_read_as_number, open_pull_request,
+    read_pull_request_url, update_pull_request,
+};
 use crate::command_context::{
     CommandContext, CommandInput, check_session_holds_unit, format_operation_in_progress,
     load_command_context, report_activity,
@@ -19,12 +22,15 @@ use crate::commit_id::CommitId;
 use crate::event::{WorkItem, WorkItemActivity};
 use crate::git_queries::{
     OperationInProgress, find_local_branch_commit, find_merge_base, find_origin_branch_commit,
-    is_ancestor, list_commits_never_on_branch, local_branch_reference, origin_branch_reference,
+    has_merge_conflict, is_ancestor, list_commits_never_on_branch, local_branch_reference,
+    origin_branch_reference,
 };
 use crate::plan_header::PlanHeader;
-use crate::programs::{Git, ProgramExecutionError, escape_control_characters};
+use crate::programs::{Gh, Git, GitQueryError, ProgramExecutionError, escape_control_characters};
 use crate::repository_state::{BranchName, PullRequestState};
 use crate::slug::Slug;
+use crate::stage_settings::{FreeText, PULL_REQUEST_BODY_FORMAT};
+use crate::typed_key::TextSerializable as _;
 use crate::work_item_report::{
     BranchStatus, WorkItemReportInput, find_dropped_commits, find_other_work_item_commits,
     format_commits, read_work_item_report,
@@ -37,6 +43,10 @@ mod tests;
 #[derive(Debug, PartialEq, Eq)]
 pub enum PushWorkItemRefusal {
     PlanNotApproved(PlanNotApproved),
+    /// The option `--body-file` names `file`, and no file is there.
+    MissingBodyFile {
+        file: PathBuf,
+    },
     /// Its status or its pull request says so.
     WorkItemMerged {
         work_item: Slug,
@@ -90,6 +100,12 @@ impl fmt::Display for PushWorkItemRefusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let text = match self {
             Self::PlanNotApproved(e) => e.to_string(),
+            Self::MissingBodyFile { file } => {
+                format!(
+                    "`--body-file` names {}, and no file is there",
+                    file.display()
+                )
+            }
             Self::WorkItemMerged { work_item } => {
                 format!("`{work_item}` is merged, so a push would change nothing")
             }
@@ -298,6 +314,19 @@ fn choose_pull_request_base(i: &WorkItemReportInput, h: &PlanHeader) -> BranchNa
     )
 }
 
+/// Returns the commit with which the host compares the branch of a pull request that goes into
+/// `base`.
+fn find_base_commit(
+    git: &Git,
+    i: &WorkItemReportInput,
+    base: &BranchName,
+) -> Result<CommitId, GitQueryError> {
+    // The host compares with the branch that it has, and a lower one can have newer commits
+    // here.
+    let commit = find_origin_branch_commit(git, &i.main_worktree, base)?;
+    Ok(commit.unwrap_or_else(|| i.stack.unit_base_branch.commit.clone()))
+}
+
 /// Refuses the push while the work item directly below has to be pushed first. `head` is the
 /// head of the branch of the plan `h`.
 fn check_lower_work_item(
@@ -328,7 +357,8 @@ fn check_lower_work_item(
     }
     // After a change of the order the lower one can still go into the branch of this one. Once
     // that branch has all of its commits, GitHub closes its pull request, and a closed one
-    // takes no new base. Where katai could not read the pull request, the push goes on.
+    // takes no new base. Where katai could not read the pull request, the push goes on, and
+    // `format_session_request` names it.
     let base = choose_pull_request_base(i, lower);
     let is_base_old = i
         .pull_requests
@@ -356,11 +386,7 @@ fn check_shown_commits(
 ) -> Result<(), PushWorkItemError> {
     let folder = &i.main_worktree;
     let base = choose_pull_request_base(i, h);
-    // The host compares with the branch that it has, and a lower one can have newer commits
-    // here.
-    let base_commit = find_origin_branch_commit(git, folder, &base)
-        .map_err(wrap_other)?
-        .unwrap_or_else(|| i.stack.unit_base_branch.commit.clone());
+    let base_commit = find_base_commit(git, i, &base).map_err(wrap_other)?;
     let others =
         find_other_work_item_commits(git, i, slug, head, &base_commit).map_err(wrap_other)?;
     // git's record is a proof, so the word of the caller does not count here.
@@ -411,10 +437,63 @@ fn push_branch(git: &Git, folder: &Path, branch: &BranchName) -> Result<(), Push
         })
 }
 
+/// What has to happen to the pull request after the push.
+#[derive(Debug, PartialEq, Eq)]
+enum PullRequestAction {
+    Open {
+        base: BranchName,
+    },
+    /// Each field is `None` where the pull request keeps what it has.
+    Update {
+        base: Option<BranchName>,
+        body_file: Option<PathBuf>,
+    },
+    /// The open pull request has everything.
+    Keep,
+    /// katai cannot reach the pull request. `reason` says why, on one line.
+    AskSession {
+        base: BranchName,
+        reason: String,
+    },
+}
+
+/// Decides what has to happen to the pull request of the work item `slug` with the plan `h`,
+/// whose text is in `body_file`. The caller has refused a merged one and a closed one.
+fn choose_pull_request_action(
+    i: &WorkItemReportInput,
+    slug: &Slug,
+    h: &PlanHeader,
+    body_file: Option<&Path>,
+) -> PullRequestAction {
+    let base = choose_pull_request_base(i, h);
+    if let Some(e) = i.unreadable_pull_requests.get(slug) {
+        let reason = e.to_string();
+        return PullRequestAction::AskSession { base, reason };
+    }
+    let Some(open) = i.pull_requests.get(slug) else {
+        return PullRequestAction::Open { base };
+    };
+    if is_read_as_number(&h.branch) {
+        let reason = format!(
+            "gh takes the name `{}` for the number of a pull request",
+            h.branch
+        );
+        return PullRequestAction::AskSession { base, reason };
+    }
+    let base = (open.base_branch != base).then_some(base);
+    if base.is_none() && body_file.is_none() {
+        return PullRequestAction::Keep;
+    }
+    let body_file = body_file.map(Path::to_path_buf);
+    PullRequestAction::Update { base, body_file }
+}
+
 /// The call of `katai work-item push`.
 pub struct PushWorkItemCall {
     pub work_unit_number: u32,
     pub work_item: Slug,
+    /// The file with the text of the pull request, by its full path.
+    pub body_file: Option<PathBuf>,
     /// The caller looked at the commits that an earlier call named, and they are all of this
     /// work item.
     pub are_commits_confirmed: bool,
@@ -426,12 +505,16 @@ struct BranchPushOutcome {
     commit: CommitId,
     /// Whether this call pushed it. Otherwise it was there.
     was_pushed: bool,
+    /// Whether the branch conflicts with the base of its pull request.
+    has_conflict: bool,
+    pull_request: PullRequestAction,
     warnings: Vec<String>,
 }
 
-/// Checks the work item `w` with the plan `h` and pushes its branch. `working_folder` is the
-/// folder that the command was typed in. `input` has the unit as it was read for this call.
-/// `report_line` gets a line before each wait for git, and one on the commits that are gone.
+/// Checks the work item `w` with the plan `h`, pushes its branch and says what has to happen to
+/// its pull request, which it does not change itself. `working_folder` is the folder that the
+/// command was typed in. `input` has the unit as it was read for this call. `report_line` gets
+/// a line before each wait for git, and one on the commits that are gone.
 fn check_and_push_branch(
     cx: &CommandContext,
     working_folder: &Path,
@@ -443,8 +526,8 @@ fn check_and_push_branch(
     // We refuse everything that can be refused, and push only then. So a refused call changes
     // nothing on the remote and writes no event.
     //
-    // 1. We refuse what needs no network: a merged work item, a closed pull request and a
-    //    missing branch.
+    // 1. We refuse what needs no network: a file of a text that is not there, a merged work
+    //    item, a closed pull request and a missing branch.
     // 2. We fetch the branch, and refuse a push over a commit of somebody else. This comes
     //    before the report on the work item, which takes the branch of `origin` for the head
     //    where that one is ahead.
@@ -459,8 +542,17 @@ fn check_and_push_branch(
     //    find nothing.
     // 5. We push where the remote lacks the head, and report it to the server. The push went
     //    through by then, so a failed report is a warning.
+    // 6. We say what has to happen to the pull request. It gets a new base only after the push.
+    //    So a work item that goes ahead never shows the commits of the one that it passed, also
+    //    where the push fails.
 
     // 1. refuse what needs no network
+    if let Some(file) = c.body_file.as_ref().filter(|f| !f.is_file()) {
+        let file = file.clone();
+        return Err(PushWorkItemError::Refused(
+            PushWorkItemRefusal::MissingBodyFile { file },
+        ));
+    }
     let (git, folder, branch) = (&cx.git, &input.main_worktree, &h.branch);
     let head = check_local_state(git, input, &w.slug, h)?;
 
@@ -534,9 +626,18 @@ fn check_and_push_branch(
             format!("the branch was pushed, and the log of the unit does not say so: {e}")
         }));
     }
+
+    // 6. say what has to happen to the pull request
+    // Where git cannot answer, as before 2.38, nothing is said of a conflict, because the branch
+    // is pushed and the line is only a hint.
+    let has_conflict = find_base_commit(git, input, &choose_pull_request_base(input, h))
+        .and_then(|base| has_merge_conflict(git, folder, &head, &base))
+        .unwrap_or(false);
     Ok(BranchPushOutcome {
         commit: head,
         was_pushed,
+        has_conflict,
+        pull_request: choose_pull_request_action(input, &w.slug, h, c.body_file.as_deref()),
         warnings,
     })
 }
@@ -547,21 +648,151 @@ pub struct PushWorkItemOutput {
     pub text: String,
     /// What went wrong although the branch was pushed.
     pub warnings: Vec<String>,
+    /// Why the pull request was neither opened nor changed. The command prints the text and the
+    /// warnings first, because the caller has to know that the branch was pushed.
+    pub pull_request_error: Option<String>,
 }
 
-/// Returns the line on the branch `branch` after the push.
-fn format_branch_outcome(o: &BranchPushOutcome, branch: &BranchName) -> String {
+/// Returns the lines on the branch `branch`: its commit, and a conflict with `base`, the base
+/// of its pull request.
+fn format_branch_outcome(
+    o: &BranchPushOutcome,
+    branch: &BranchName,
+    base: &BranchName,
+) -> Vec<String> {
     let commit = o.commit.abbreviated();
-    if o.was_pushed {
+    let first = if o.was_pushed {
         format!("Pushed `{branch}` at {commit}.")
     } else {
         format!("`{branch}` is on `origin` at {commit} already.")
+    };
+    let conflict = o.has_conflict.then(|| {
+        format!(
+            "`{branch}` conflicts with `{base}`. The host may start no CI for it until the conflict is solved."
+        )
+    });
+    std::iter::once(first).chain(conflict).collect()
+}
+
+/// Returns the text that asks the session to open the pull request of the plan `h`, or to
+/// change the open one, because katai cannot for `reason`. `base` is its base, and `body_file`
+/// has its text.
+fn format_session_request(
+    i: &WorkItemReportInput,
+    h: &PlanHeader,
+    base: &BranchName,
+    reason: &str,
+    body_file: Option<&Path>,
+) -> String {
+    // After a change of the order GitHub closes the pull request of a lower work item that still
+    // has its old base. `check_lower_work_item` passes over one that katai could not read.
+    let lower = find_lower_work_item(i, h)
+        .filter(|(slug, _)| !is_origin_fork(i) && i.unreadable_pull_requests.contains_key(*slug))
+        .map(|(slug, lower)| {
+            let base = choose_pull_request_base(i, lower);
+            format!(" First see that the pull request of `{slug}` goes into `{base}`.")
+        });
+    let (branch, title) = (&h.branch, h.pr_title.to_text());
+    let end = body_file.map_or_else(
+        || format!(" and the title \"{title}\""),
+        |f| format!(", the title \"{title}\" and the text in {}", f.display()),
+    );
+    escape_control_characters(&format!(
+        "katai cannot reach the pull request: {reason}.{} Open it as a draft, or change the open one: the branch `{branch}`, the base `{base}`{end}. Ask no reviewer.",
+        lower.unwrap_or_default()
+    ))
+}
+
+/// Does what `a` says to the pull request of the plan `h`, whose text is in `body_file`, and
+/// returns the line on it. Where katai cannot reach the pull request, the line asks the session.
+/// `report_line` gets a line before `gh` opens or changes it. The error says on one line what
+/// did not happen.
+fn apply_pull_request_action(
+    cx: &CommandContext,
+    i: &WorkItemReportInput,
+    h: &PlanHeader,
+    a: &PullRequestAction,
+    body_file: Option<&Path>,
+    report_line: impl Fn(&str),
+) -> Result<String, String> {
+    let (folder, branch) = (&i.main_worktree, &h.branch);
+    let repository = || {
+        let repository = cx.repository.remote_repository.as_ref();
+        repository.expect("a read of the pull request without an error had a repository to ask")
+    };
+    match a {
+        PullRequestAction::Open { base } => {
+            let new = NewPullRequest {
+                branch,
+                base,
+                title: &h.pr_title.to_text(),
+                body_file,
+            };
+            report_line(&format!("gh opens the pull request of `{branch}`."));
+            let opened = Gh::find()
+                .and_then(|gh| open_pull_request(&gh, folder, repository(), &new))
+                .map_err(|e| format!("the pull request was not opened: {}", e.reason()))?;
+            Ok(if opened.is_draft {
+                format!("Draft pull request: {}", opened.url)
+            } else {
+                format!(
+                    "Pull request, no draft, because the host has none: {}",
+                    opened.url
+                )
+            })
+        }
+        PullRequestAction::Update { base, body_file } => {
+            let (base, body_file) = (base.as_ref(), body_file.as_deref());
+            report_line(&format!("gh changes the pull request of `{branch}`."));
+            let url = Gh::find()
+                .and_then(|gh| {
+                    update_pull_request(&gh, folder, repository(), branch, base, body_file)
+                })
+                .map_err(|e| format!("the pull request was not changed: {}", e.reason()))?;
+            let base = base.map(|b| format!("New base of the pull request: `{b}`. "));
+            let text = body_file.map(|_| "New text of the pull request. ");
+            Ok(format!(
+                "{}{}{url}",
+                base.unwrap_or_default(),
+                text.unwrap_or_default()
+            ))
+        }
+        PullRequestAction::Keep => Gh::find()
+            .and_then(|gh| read_pull_request_url(&gh, folder, repository(), branch))
+            .map(|url| format!("Pull request: {url}"))
+            .map_err(|e| {
+                format!(
+                    "the pull request needs no change, and its URL was not read: {}",
+                    e.reason()
+                )
+            }),
+        PullRequestAction::AskSession { base, reason } => {
+            Ok(format_session_request(i, h, base, reason, body_file))
+        }
     }
 }
 
-/// Runs `katai work-item push`: pushes the branch of a work item. `definitions` are the checks
-/// that katai has. `report_line` gets a line before each wait for git, because git can wait for
-/// the owner, and one on the commits that are gone since the last push.
+/// Returns what the repository asks of the text of a pull request, which is `format`, where the
+/// call gave none and `a` leads to a pull request without one.
+fn format_missing_text(a: &PullRequestAction, format: &FreeText) -> Option<String> {
+    let next = match a {
+        PullRequestAction::Open { .. } => {
+            " Write it into a file, and call this command again with `--body-file <path>`."
+        }
+        PullRequestAction::AskSession { .. } => "",
+        PullRequestAction::Update { .. } | PullRequestAction::Keep => return None,
+    };
+    // The setting stands last, because it can have several lines and need not end in a full stop.
+    let format = format.to_text();
+    Some(format!(
+        "The pull request needs a text.{next} The repository asks for this: {format}"
+    ))
+}
+
+/// Runs `katai work-item push`: pushes the branch of a work item, and opens its draft pull
+/// request or changes the open one. `definitions` are the checks that katai has. `report_line`
+/// gets a line before each wait for git, because git can wait for the owner, one before `gh`
+/// changes something on the host, and one on the commits that are gone since the last push.
 pub fn push_work_item(
     i: &CommandInput,
     definitions: &'static [CheckDefinition],
@@ -579,9 +810,23 @@ pub fn push_work_item(
         find_work_item_and_plan(&input, c.work_unit_number, &c.work_item).map_err(wrap_other)?;
     check_plan_approved(&w)
         .map_err(|e| PushWorkItemError::Refused(PushWorkItemRefusal::PlanNotApproved(e)))?;
-    let outcome = check_and_push_branch(&cx, i.folder, &input, (&w, &h), c, report_line)?;
+    let outcome = check_and_push_branch(&cx, i.folder, &input, (&w, &h), c, &report_line)?;
+    let (action, body_file) = (&outcome.pull_request, c.body_file.as_deref());
+    let base = choose_pull_request_base(&input, &h);
+    let mut lines = format_branch_outcome(&outcome, &h.branch, &base);
+    let applied = apply_pull_request_action(&cx, &input, &h, action, body_file, report_line);
+    let pull_request_error = applied
+        .map(|line| {
+            lines.push(line);
+            let format = cx.settings.resolve(&PULL_REQUEST_BODY_FORMAT);
+            let format = format.filter(|_| body_file.is_none());
+            lines.extend(format.and_then(|f| format_missing_text(action, f)));
+        })
+        .err()
+        .map(|e| format!("the branch is on `origin`, and {e}. The same call tries again"));
     Ok(PushWorkItemOutput {
-        text: format_branch_outcome(&outcome, &h.branch),
+        text: lines.join("\n"),
         warnings: outcome.warnings,
+        pull_request_error,
     })
 }

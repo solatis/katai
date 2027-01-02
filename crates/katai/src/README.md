@@ -138,6 +138,11 @@ sentence of the rule the code departs from.
   from the rule "An error says what failed" of `code.md`, a caller tells
   errors apart by their type or their code, because git exits with 128 for
   each failure (owner, 2026-12-23).
+- **`code_host.rs` tells a host without drafts by the host's message**, which
+  `open_pull_request` looks for in the error output of `gh`. This departs from
+  the same rule, because `gh` exits with 1 for each failure. A pull request that
+  is opened as an ordinary one after another failure would be one that nobody
+  asked for (owner, 2027-01-02).
 - **The behaviors below have no test, and none is added for them**, also
   where a check of a stage reports that one has none:
   - No two texts of the step engine are equal. No test compares the text of

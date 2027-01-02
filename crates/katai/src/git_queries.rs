@@ -28,6 +28,8 @@ const NO_SUCH_COMMIT: i32 = 1;
 const NO_MATCHING_LINE: i32 = 1;
 /// The exit status of a comparison of two files that differ.
 const FILES_DIFFER: i32 = 1;
+/// The exit status of a merge of two commits that conflict. Another failure has another status.
+const MERGE_CONFLICTS: i32 = 1;
 /// The start of the full reference of a local branch.
 const LOCAL_BRANCH_PREFIX: &str = "refs/heads/";
 
@@ -261,6 +263,32 @@ pub fn is_ancestor(
 ) -> Result<bool, GitQueryError> {
     let base = find_merge_base(git, folder, ancestor, descendant)?;
     Ok(base.as_ref() == Some(ancestor))
+}
+
+/// Says whether git finds a conflict where it merges `a` and `b`. It changes no branch and no
+/// worktree. A git before 2.38 cannot answer, which is an error.
+pub fn has_merge_conflict(
+    git: &Git,
+    folder: &Path,
+    a: &CommitId,
+    b: &CommitId,
+) -> Result<bool, GitQueryError> {
+    let arguments = [
+        "merge-tree",
+        "--write-tree",
+        "--no-messages",
+        a.as_str(),
+        b.as_str(),
+    ];
+    match git.run(folder, &arguments) {
+        Ok(_) => Ok(false),
+        Err(ProgramExecutionError::UnsuccessfulExit { status, .. })
+            if status.code() == Some(MERGE_CONFLICTS) =>
+        {
+            Ok(true)
+        }
+        Err(e) => Err(GitQueryError::Git(e)),
+    }
 }
 
 /// A commit of the repository.

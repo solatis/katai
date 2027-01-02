@@ -700,7 +700,7 @@ impl Scene {
     }
 
     /// Writes the settings of the repository, with `line` among them.
-    fn set_setting(&self, line: &str) {
+    pub(super) fn set_setting(&self, line: &str) {
         write_file(
             &self.main,
             ".katai/config.yaml",

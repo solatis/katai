@@ -356,18 +356,24 @@ enum WorkItemCommand {
         #[arg(long, value_name = "BRANCH", value_parser = parse_branch_name)]
         from_branch: Option<BranchName>,
     },
-    /// Pushes the branch of a work item to `origin`, also where the branch was rewritten. It
-    /// prints the commit that is there afterwards, and a call that finds nothing to do
-    /// changes nothing. It says on standard error before it waits for git, because git may
-    /// wait for the owner's key. There it also names each commit that the last push had and
-    /// the branch no longer has, other than an edited one, and pushes all the same. It pushes nothing where the plan is not approved, where the
-    /// work item is merged or its pull request closed, where a rebase or another operation
-    /// of git is not finished in its worktree, and where somebody else pushed a commit that
-    /// the branch never had. It also pushes nothing where the work item below has to be
-    /// pushed first, and where the pull request would show commits of another work item or
-    /// none at all. Where it is not sure whose a commit is, it names the commit and pushes
-    /// only with `--confirm`. It runs for the session that holds the unit, and for the
-    /// subagents of that session.
+    /// Pushes the branch of a work item to `origin`, also where the branch was rewritten, and
+    /// opens a draft pull request on the branch below it. A later call pushes what is new and
+    /// gives the pull request its new base where the merge order changed, and a call that
+    /// finds nothing to do changes nothing. It prints the commit that is on `origin` and the
+    /// URL of the pull request, and it asks no reviewer. Where katai cannot reach the pull
+    /// request, the output says what to open or to change.
+    ///
+    /// It says on standard error before it waits for git, because git may wait for the
+    /// owner's key. There it also names each commit that the last push had and the branch no
+    /// longer has, other than an edited one, and pushes all the same.
+    ///
+    /// It pushes nothing where the plan is not approved, where the work item is merged or its
+    /// pull request closed, where a rebase or another operation of git is not finished in its
+    /// worktree, and where somebody else pushed a commit that the branch never had. It also
+    /// pushes nothing where the work item below has to be pushed first, and where the pull
+    /// request would show commits of another work item or none at all. Where it is not sure
+    /// whose a commit is, it names the commit and pushes only with `--confirm`. It runs for
+    /// the session that holds the unit, and for the subagents of that session.
     Push {
         /// The number of the unit that the work item is in.
         #[arg(long)]
@@ -375,6 +381,11 @@ enum WorkItemCommand {
         /// The slug of the work item, as `katai work-unit list` prints it.
         #[arg(value_parser = parse_slug)]
         work_item: Slug,
+        /// Gives the pull request the text in this file, also where it is open already.
+        /// Without this option a new pull request has no text, and an open one keeps its
+        /// own.
+        #[arg(long, value_name = "PATH")]
+        body_file: Option<PathBuf>,
         /// Says that you looked at each commit that a refused call named as maybe of another
         /// work item, and that all of them are of this one. Every other refusal stays, and
         /// where no such commit is there the option changes nothing.
@@ -919,22 +930,29 @@ fn start_work_item_and_print_task(
 }
 
 /// Runs `katai work-item push` with the folders that `o` names, and prints what it did. The
-/// lines on the waits for git and the warnings go to standard error. Fails as
-/// `read_session_and_paths` and `push_work_item` do.
+/// lines on the waits for git and the warnings go to standard error. A relative path of
+/// `c.body_file` starts at the folder that the command was typed in. Fails as
+/// `read_session_and_paths` and `push_work_item` do, and also where the branch was pushed and
+/// the pull request was neither opened nor changed.
 fn push_and_print_work_item(
     o: RawPathOverrides,
-    c: &PushWorkItemCall,
+    c: PushWorkItemCall,
 ) -> Result<(), Box<dyn Error>> {
     let (caller, f) = read_session_and_paths(o)?;
+    let folder = env::current_dir()?;
+    let call = PushWorkItemCall {
+        body_file: c.body_file.map(|file| folder.join(file)),
+        ..c
+    };
     let input = CommandInput {
         paths: &f,
-        folder: &env::current_dir()?,
+        folder: &folder,
         caller,
     };
-    let output = push_work_item(&input, CHECKS, c, |line| eprintln!("{line}"))?;
+    let output = push_work_item(&input, CHECKS, &call, |line| eprintln!("{line}"))?;
     println!("{}", output.text);
     print_warnings(&output.warnings);
-    Ok(())
+    output.pull_request_error.map_or(Ok(()), |e| Err(e.into()))
 }
 
 /// Returns the line that `katai settings set` prints for the change `c`: the
@@ -1342,6 +1360,49 @@ fn print_session_warnings(o: RawPathOverrides) {
     }
 }
 
+/// Runs the command `c` on a work item with the folders that `o` names. Fails as the function of
+/// that command does.
+fn run_work_item_command(o: RawPathOverrides, c: WorkItemCommand) -> Result<(), Box<dyn Error>> {
+    match c {
+        WorkItemCommand::List { work_unit } => print_work_item_list(o, work_unit),
+        WorkItemCommand::Start {
+            work_unit,
+            work_item,
+            from_branch,
+        } => {
+            let call = StartWorkItemCall {
+                work_unit_number: work_unit,
+                work_item,
+                from_branch,
+            };
+            start_work_item_and_print_task(o, &call)
+        }
+        WorkItemCommand::Push {
+            work_unit,
+            work_item,
+            body_file,
+            confirm,
+        } => {
+            let call = PushWorkItemCall {
+                work_unit_number: work_unit,
+                work_item,
+                body_file,
+                are_commits_confirmed: confirm,
+            };
+            push_and_print_work_item(o, call)
+        }
+        WorkItemCommand::SetStatus {
+            work_unit,
+            work_item,
+            status,
+            reopen,
+        } => {
+            let correction = StatusCorrection::WorkItem { work_item, status };
+            set_status(o, work_unit, correction, reopen)
+        }
+    }
+}
+
 fn main() -> ExitCode {
     // For a mistake that clap finds, it prints its own lines with the usage text
     // and exits 2 by itself. It does not check the options of a step.
@@ -1375,42 +1436,7 @@ fn main() -> ExitCode {
             status,
             reopen,
         }) => set_status(o, work_unit, build_status_correction(&status), reopen).map(succeeded),
-        Command::WorkItem(WorkItemCommand::List { work_unit }) => {
-            print_work_item_list(o, work_unit).map(succeeded)
-        }
-        Command::WorkItem(WorkItemCommand::Start {
-            work_unit,
-            work_item,
-            from_branch,
-        }) => {
-            let call = StartWorkItemCall {
-                work_unit_number: work_unit,
-                work_item,
-                from_branch,
-            };
-            start_work_item_and_print_task(o, &call).map(succeeded)
-        }
-        Command::WorkItem(WorkItemCommand::Push {
-            work_unit,
-            work_item,
-            confirm,
-        }) => {
-            let call = PushWorkItemCall {
-                work_unit_number: work_unit,
-                work_item,
-                are_commits_confirmed: confirm,
-            };
-            push_and_print_work_item(o, &call).map(succeeded)
-        }
-        Command::WorkItem(WorkItemCommand::SetStatus {
-            work_unit,
-            work_item,
-            status,
-            reopen,
-        }) => {
-            let correction = StatusCorrection::WorkItem { work_item, status };
-            set_status(o, work_unit, correction, reopen).map(succeeded)
-        }
+        Command::WorkItem(c) => run_work_item_command(o, c).map(succeeded),
         Command::Check(CheckCommand::Prepare {
             work_unit,
             work_item,

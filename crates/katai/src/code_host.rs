@@ -1,7 +1,8 @@
 //! Reads the state of a pull request from the code host of a repository, which
-//! is a service such as GitHub. GitHub is the one host with a reader, through
-//! `gh`. For every other host the read fails with a reason. A caller can then
-//! ask the session, which is the coding agent that runs katai (ADR-31).
+//! is a service such as GitHub, and opens and changes a pull request there.
+//! GitHub is the one host that katai can use, through `gh`. For every other host
+//! the read fails with a reason. A caller can then ask the session, which is the
+//! coding agent that runs katai (ADR-31).
 
 use std::error::Error;
 use std::fmt;
@@ -362,4 +363,117 @@ pub fn read_pull_request(
         .run(folder, &arguments)
         .map_err(PullRequestReadError::Gh)?;
     parse_pull_request_of_branch(full_name, branch, opened_since, &output)
+}
+
+/// Runs `gh pr` with `arguments` for `repository`, and returns what it printed on standard
+/// output, without the line end. `folder` is the folder that `gh` runs in, and it does not
+/// change what happens.
+fn run_gh_pr(
+    gh: &Gh,
+    folder: &Path,
+    repository: &RemoteRepository,
+    arguments: &[&str],
+) -> Result<String, ProgramExecutionError> {
+    // Without the host `gh` asks the one that `GH_HOST` names.
+    let full = format!("{}/{}", repository.host().as_str(), repository.full_name());
+    let all = [&["pr"], arguments, &["-R", &full]].concat();
+    let output = gh.run(folder, &all)?;
+    Ok(String::from_utf8_lossy(&output).trim_end().to_owned())
+}
+
+/// What a new pull request gets.
+pub struct NewPullRequest<'a> {
+    pub branch: &'a BranchName,
+    pub base: &'a BranchName,
+    pub title: &'a str,
+    /// The file with its text, by its full path. Without one the pull request has no text.
+    pub body_file: Option<&'a Path>,
+}
+
+/// A pull request that was opened.
+pub struct OpenedPullRequest {
+    pub url: String,
+    /// `false` on a host without drafts.
+    pub is_draft: bool,
+}
+
+/// What a host without drafts answers to a draft, in lower case.
+const DRAFTS_NOT_SUPPORTED: &str = "draft pull requests are not supported";
+
+/// Opens a draft pull request. On a host without drafts it opens an ordinary one. It asks no
+/// reviewer. The caller has read the pull request of the branch before, and that read found a
+/// login for the host.
+pub fn open_pull_request(
+    gh: &Gh,
+    folder: &Path,
+    repository: &RemoteRepository,
+    p: &NewPullRequest,
+) -> Result<OpenedPullRequest, ProgramExecutionError> {
+    let (branch, base) = (p.branch.to_text(), p.base.to_text());
+    let body_file = p.body_file.map(|f| f.to_string_lossy());
+    // Without a text `gh` would ask for one, and it fails where it cannot ask.
+    let body = body_file
+        .as_ref()
+        .map_or(["--body", ""], |f| ["--body-file", f]);
+    let create = ["create", "--head", &branch, "--base", &base];
+    let ordinary = [&create[..], &["--title", p.title], &body].concat();
+    let draft = [&ordinary[..], &["--draft"]].concat();
+    match run_gh_pr(gh, folder, repository, &draft) {
+        Ok(url) => Ok(OpenedPullRequest {
+            url,
+            is_draft: true,
+        }),
+        // `gh` has one exit status for every failure, so only the words of the host tell this
+        // one apart.
+        Err(ProgramExecutionError::UnsuccessfulExit { stderr, .. })
+            if stderr.to_lowercase().contains(DRAFTS_NOT_SUPPORTED) =>
+        {
+            let url = run_gh_pr(gh, folder, repository, &ordinary)?;
+            Ok(OpenedPullRequest {
+                url,
+                is_draft: false,
+            })
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// Says whether `gh` takes the name of `branch` for the number of a pull request where it
+/// looks for the pull request of a branch. It would then find the one of another branch.
+pub fn is_read_as_number(branch: &BranchName) -> bool {
+    let name = branch.to_text();
+    name.strip_prefix('#')
+        .unwrap_or(&name)
+        .parse::<u64>()
+        .is_ok()
+}
+
+/// Gives the open pull request of `branch` the base `base` and the text in `body_file`, each
+/// where it is given, and returns its URL. `is_read_as_number` has to be false for `branch`.
+pub fn update_pull_request(
+    gh: &Gh,
+    folder: &Path,
+    repository: &RemoteRepository,
+    branch: &BranchName,
+    base: Option<&BranchName>,
+    body_file: Option<&Path>,
+) -> Result<String, ProgramExecutionError> {
+    let (branch, base) = (branch.to_text(), base.map(BranchName::to_text));
+    let body_file = body_file.map(|f| f.to_string_lossy());
+    let mut arguments = vec!["edit", &branch];
+    arguments.extend(base.iter().flat_map(|b| ["--base", b]));
+    arguments.extend(body_file.iter().flat_map(|f| ["--body-file", f]));
+    run_gh_pr(gh, folder, repository, &arguments)
+}
+
+/// Returns the URL of the pull request of `branch`. `is_read_as_number` has to be false for
+/// `branch`.
+pub fn read_pull_request_url(
+    gh: &Gh,
+    folder: &Path,
+    repository: &RemoteRepository,
+    branch: &BranchName,
+) -> Result<String, ProgramExecutionError> {
+    let arguments = ["view", &branch.to_text(), "--json", "url", "--jq", ".url"];
+    run_gh_pr(gh, folder, repository, &arguments)
 }

@@ -11,7 +11,6 @@ use crate::git_queries::find_commit;
 use crate::repository_location::tests::{fail_git, run_git, write_file};
 use crate::repository_state::{ChecksState, PullRequest};
 use crate::stage_calls::tests::log_lines;
-use crate::typed_key::TextSerializable as _;
 use crate::work_item_command::read_report_input;
 use crate::work_item_command::tests::{
     branch, expect_in, merged_pull_request, open_pull_request, slug, write_hook,
@@ -24,6 +23,8 @@ enum HostAnswer<'a> {
     PullRequests(&'a [(&'a str, PullRequest)]),
     /// katai cannot ask it.
     Unreadable,
+    /// The repository of `origin` is a fork.
+    Fork,
 }
 
 impl HostAnswer<'_> {
@@ -34,8 +35,35 @@ impl HostAnswer<'_> {
                 Ok(found.map(|(_, p)| p.clone()))
             }
             Self::Unreadable => Err(PullRequestReadError::NoRemoteRepository),
+            Self::Fork => Err(PullRequestReadError::OriginIsFork {
+                full_name: "octocat/hello-world".to_owned(),
+            }),
         }
     }
+}
+
+/// Returns what a push gives where the pull request goes into `base` and is not there yet.
+fn open_into(base: &str) -> PullRequestAction {
+    PullRequestAction::Open { base: branch(base) }
+}
+
+/// Returns what a push gives where the open pull request needs the base `base` and keeps its
+/// text.
+fn move_to(base: &str) -> PullRequestAction {
+    PullRequestAction::Update {
+        base: Some(branch(base)),
+        body_file: None,
+    }
+}
+
+/// Checks that `action` asks the session for the pull request into `base`, and that the reason
+/// has `words`.
+fn expect_request(action: &PullRequestAction, expected_base: &str, words: &str) {
+    let PullRequestAction::AskSession { base, reason } = action else {
+        panic!("{action:?}");
+    };
+    assert_eq!(*base, branch(expected_base));
+    expect_in(reason, &[words]);
 }
 
 /// The host has no pull request.
@@ -46,6 +74,7 @@ impl Scene {
         PushWorkItemCall {
             work_unit_number: self.unit.number,
             work_item: Slug::parse(slug).unwrap(),
+            body_file: None,
             are_commits_confirmed: false,
         }
     }
@@ -165,6 +194,7 @@ const PUSH_ROWS: &[SceneRow] = &[
             let [_, low] = s.start_stack();
             let o = s.push("a", &NO_PULL_REQUEST);
             assert!(o.was_pushed);
+            assert_eq!(o.pull_request, open_into("main"));
             assert_eq!(s.find_remote_commit("low"), Some(low.clone()));
             let pushed = |commit| WorkItemActivity::Pushed {
                 commit,
@@ -187,9 +217,109 @@ const PUSH_ROWS: &[SceneRow] = &[
 
             s.git_in_worktree(&["switch", "-q", "low"]);
             let next = commit_file(&s.git, &s.worktree, "low-3.rs", "fn low() {}\n");
-            assert!(s.push("a", &NO_PULL_REQUEST).was_pushed);
+            let host = [("low", open_pull_request("main", ChecksState::Passed))];
+            let o = s.push("a", &HostAnswer::PullRequests(&host));
+            assert!(o.was_pushed);
+            assert_eq!(o.pull_request, PullRequestAction::Keep);
             assert_eq!(s.find_remote_commit("low"), Some(next.clone()));
             assert_eq!(s.activities(), [pushed(low), pushed(next)]);
+        },
+    },
+    SceneRow {
+        name: "the pull request of the upper one goes into the branch of the lower one",
+        run: |s| {
+            s.start_stack();
+            s.push("a", &NO_PULL_REQUEST);
+            let o = s.push("b", &NO_PULL_REQUEST);
+            assert_eq!(o.pull_request, open_into("low"));
+            assert!(!o.has_conflict);
+
+            write_file(&s.main, "body.md", "the text\n");
+            let body_file = Some(s.main.join("body.md"));
+            let call = PushWorkItemCall {
+                body_file: body_file.clone(),
+                ..s.push_call("b")
+            };
+            let host = [("up", open_pull_request("low", ChecksState::Passed))];
+            let host = HostAnswer::PullRequests(&host);
+            let o = s.push_as_called(&call, &host, |_| ()).unwrap();
+            assert!(!o.was_pushed);
+            let base = None;
+            let expected = PullRequestAction::Update { base, body_file };
+            assert_eq!(o.pull_request, expected);
+        },
+    },
+    SceneRow {
+        name: "the branch conflicts with the one below",
+        run: |s| {
+            s.start_stack();
+            commit_file(&s.git, &s.worktree, "shared.rs", "fn up() {}\n");
+            s.git_in_worktree(&["switch", "-q", "low"]);
+            commit_file(&s.git, &s.worktree, "shared.rs", "fn low() {}\n");
+            s.push("a", &NO_PULL_REQUEST);
+            let o = s.push("b", &NO_PULL_REQUEST);
+            assert!(o.has_conflict);
+            let lines = format_branch_outcome(&o, &branch("up"), &branch("low"));
+            expect_in(&lines[1], &["`up` conflicts with `low`"]);
+        },
+    },
+    SceneRow {
+        name: "`origin` is a fork",
+        run: |s| {
+            s.start_stack();
+            // The lower one is not pushed, and nothing there depends on it.
+            let o = s.push("b", &HostAnswer::Fork);
+            expect_request(&o.pull_request, "main", "octocat/hello-world is a fork");
+        },
+    },
+    SceneRow {
+        name: "gh would take the name of the branch for the number of a pull request",
+        run: |s| {
+            s.set_status("a", WorkItemStatus::Approved);
+            for name in ["412", "#412"] {
+                s.git_in_worktree(&["switch", "-q", "-c", name, "origin/main"]);
+                commit_file(&s.git, &s.worktree, "low.rs", "fn low() {}\n");
+                s.write_plan_with_needs("a", name, "main", "none");
+                let o = s.push("a", &NO_PULL_REQUEST);
+                assert_eq!(o.pull_request, open_into("main"));
+                let host = [(name, open_pull_request("main", ChecksState::Passed))];
+                let o = s.push("a", &HostAnswer::PullRequests(&host));
+                expect_request(&o.pull_request, "main", name);
+            }
+        },
+    },
+    SceneRow {
+        name: "the command asks the session for a pull request that katai cannot read",
+        run: |s| {
+            s.start_stack();
+            s.set_setting("pull_request_body_format: one sentence");
+            write_file(&s.main, "body.md", "the text\n");
+            let body_file = s.main.join("body.md");
+            let i = s.input_of("s1");
+            let push = |c: &PushWorkItemCall| {
+                let o = push_work_item(&i, CHECKS_OF_TESTS, c, |_| ()).unwrap();
+                assert_eq!(o.pull_request_error, None);
+                o.text
+            };
+            let text = push(&s.push_call("a"));
+            expect_in(
+                &text,
+                &[
+                    "katai cannot reach the pull request: the remote `origin` names no repository",
+                    "the branch `low`, the base `main` and the title \"a title\". Ask no reviewer.",
+                    "The repository asks for this: one sentence",
+                ],
+            );
+            assert!(!text.contains("First see"), "{text}");
+            let with_text = PushWorkItemCall {
+                body_file: Some(body_file.clone()),
+                ..s.push_call("b")
+            };
+            let text = push(&with_text);
+            let file = format!("the text in {}", body_file.display());
+            let lower = "First see that the pull request of `a` goes into `main`.";
+            expect_in(&text, &[lower, "the base `low`", &file]);
+            assert!(!text.contains("one sentence"), "{text}");
         },
     },
     SceneRow {
@@ -269,7 +399,9 @@ const PUSH_ROWS: &[SceneRow] = &[
             let [_, low] = s.start_stack();
             s.push("a", &HostAnswer::Unreadable);
             run_git(&s.git, &s.origin_folder(), &["branch", "-D", "low"]);
-            assert!(s.push("a", &HostAnswer::Unreadable).was_pushed);
+            let o = s.push("a", &HostAnswer::Unreadable);
+            assert!(o.was_pushed);
+            expect_request(&o.pull_request, "main", "the remote `origin` names no");
             assert_eq!(s.find_remote_commit("low"), Some(low));
         },
     },
@@ -338,7 +470,7 @@ fn push_after_swap(s: &Scene) {
     s.expect_push_refusal("a", &host, &refusal);
 
     s.git_in_worktree(&["rebase", "-q", "--onto", "origin/main", old_low.as_str()]);
-    s.push("b", &host);
+    assert_eq!(s.push("b", &host).pull_request, move_to("main"));
     assert_eq!(s.find_remote_commit("up"), Some(s.head_of("up")));
     let worktree = s.add_worktree_of_low();
     let base = s.base.as_str();
@@ -347,7 +479,8 @@ fn push_after_swap(s: &Scene) {
         ("low", open_pull_request("main", ChecksState::Passed)),
         ("up", open_pull_request("main", ChecksState::Passed)),
     ];
-    s.push("a", &HostAnswer::PullRequests(&host));
+    let o = s.push("a", &HostAnswer::PullRequests(&host));
+    assert_eq!(o.pull_request, move_to("up"));
     assert_eq!(s.find_remote_commit("low"), Some(s.head_of("low")));
 }
 
@@ -483,9 +616,20 @@ const PUSH_FAILURE_ROWS: &[SceneRow] = &[
         },
     },
     SceneRow {
-        name: "another session holds the unit, or the branch is not there",
+        name: "another session holds the unit, or the file of the text or the branch is not there",
         run: |s| {
             s.plan_stack();
+            let file = s.main.join("body.md");
+            let call = PushWorkItemCall {
+                body_file: Some(file.clone()),
+                ..s.push_call("a")
+            };
+            match s.fail_push(&call, &NO_PULL_REQUEST) {
+                PushWorkItemError::Refused(r) => {
+                    assert_eq!(r, PushWorkItemRefusal::MissingBodyFile { file });
+                }
+                e => panic!("{e:?}"),
+            }
             let e = s.fail_command("s2", "a");
             assert!(matches!(e, PushWorkItemError::Other(_)), "{e:?}");
             expect_in(&e.to_string(), &["s1"]);
