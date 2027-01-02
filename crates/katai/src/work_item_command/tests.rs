@@ -450,6 +450,25 @@ const REBASE_ROWS: &[SceneRow] = &[
         },
     },
     SceneRow {
+        name: "the order changed, and the branch lay on a commit that changes nothing",
+        run: |s| {
+            s.plan_stack();
+            s.git_in_worktree(&["switch", "-q", "-c", "low", "origin/main"]);
+            s.git_in_worktree(&["commit", "-q", "--allow-empty", "-m", "empty"]);
+            let empty = s.head_of("low");
+            let first = commit_file(&s.git, &s.worktree, "low-1.rs", "fn low() {}\n");
+            s.git_in_worktree(&["switch", "-q", "-c", "up"]);
+            commit_file(&s.git, &s.worktree, "up.rs", "fn up() {}\n");
+            s.swap_order();
+            let left_out = format!(
+                "has them: {}, {}.",
+                empty.abbreviated(),
+                first.abbreviated()
+            );
+            expect_in(&s.read_entry("b"), &[GUESS, &left_out]);
+        },
+    },
+    SceneRow {
         name: "the branch below once lay on an own commit, and git lost the record of this one",
         run: |s| {
             s.plan_stack();

@@ -581,7 +581,7 @@ fn read_branch_status(
         count_commits(git, folder, &started.head, Some(start)).map_err(WorkItemReportError::Git)?;
     let mut dropped_commits = Vec::new();
     if branch_point.is_guess {
-        let below = list_commit_patches(git, folder, start, &[&s.unit_base_branch.commit])
+        let below = list_commits(git, folder, start, &s.unit_base_branch.commit)
             .map_err(WorkItemReportError::Git)?;
         dropped_commits = below.into_iter().map(|c| c.commit).collect();
     }
