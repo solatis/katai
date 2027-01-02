@@ -969,7 +969,7 @@ fn the_units_are_listed_a_reader_hands_in_an_answer_and_a_status_is_corrected_fr
 }
 
 #[test]
-fn a_session_lists_and_starts_a_work_item() {
+fn a_session_lists_starts_and_pushes_a_work_item() {
     let home = a_home();
     let tmp = TempDir::new().unwrap();
     let main = dunce::canonicalize(tmp.path()).unwrap().join("main");
@@ -1017,6 +1017,27 @@ fn a_session_lists_and_starts_a_work_item() {
 
     // The unit has no such work item.
     let refused = run(&["start", "--work-unit", "1", "page-cursor"]);
+    assert!(failed_with_one_line(&refused), "{refused:?}");
+
+    // `origin` is a folder and no code host, so the output asks the session for the pull
+    // request. The path of the text starts at the folder of the call.
+    let worktree = task
+        .iter()
+        .find_map(|l| l.strip_prefix("- Worktree: `")?.split('`').next())
+        .unwrap();
+    let commit = ["commit", "--quiet", "--allow-empty", "-m", "retry"];
+    git(Path::new(worktree), &commit);
+    fs::write(main.join("body.md"), "the text\n").unwrap();
+    let push = ["push", "--work-unit", "1", "upload-retries"];
+    let pushed = run(&[&push[..], &["--body-file", "body.md"]].concat());
+    let lines = printed_lines(&pushed);
+    assert!(lines[0].starts_with("Pushed `upload-retries` at "));
+    let body_file = main.join("body.md").display().to_string();
+    assert!(lines[1].contains(&body_file), "{lines:?}");
+    let stderr = String::from_utf8_lossy(&pushed.stderr);
+    assert!(stderr.contains("git pushes `upload-retries`"), "{stderr}");
+
+    let refused = run(&[&push[..], &["--body-file", "missing.md"]].concat());
     assert!(failed_with_one_line(&refused), "{refused:?}");
 }
 
