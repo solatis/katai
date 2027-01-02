@@ -3,8 +3,9 @@
 //! answers these questions, and the plans say which branch goes onto which. The line
 //! `Base:` in the header of a plan names the branch that the work item is merged into.
 //!
-//! The answers say what a reader has below the change that it reads. A reader is a subagent
-//! that reads a change for a check.
+//! The checks use the answers to say what a reader has below the change that it reads. A
+//! reader is a subagent that reads a change for a check. The commands `list` and `start` of
+//! `katai work-item` use them to say where a branch has to lie.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
@@ -148,8 +149,8 @@ pub fn find_branch_reference(
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BranchPoint {
     pub commit: CommitId,
-    /// Whether git had no record of the earlier commits of one of the branches, so that
-    /// `commit` can be too old.
+    /// Whether katai is not sure that `commit` is the right one. It can then be too old or
+    /// too new.
     pub is_guess: bool,
 }
 

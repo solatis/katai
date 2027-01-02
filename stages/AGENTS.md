@@ -13,8 +13,8 @@ cargo compiles into the binary.
 | `test/`          | The texts of the test stage. Its `README.md` says what a template of any stage may hold and how its text is written                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Writing or changing a stage text of any stage, testing the step engine          |
 
 The folder of each of the six stages, and `codebase-analysis/` for the
-codebase analysis, comes with its stage. A folder holds those of these files
-that its stage prints:
+codebase analysis, comes with the first text of its stage. A folder holds those
+of these files that its stage prints:
 
 | File                            | What                                                                                                                        |
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |

@@ -122,7 +122,8 @@ ask the agent to invoke Katai commands" (owner, 2026-12-28).
   the disk. That question changes nothing.
 - **`katai work-item list` and `katai work-item start` print no request.** They go on,
   because they say the rest without the host. The list gives the reason in the entry of the
-  work item, and the task of a start repeats that entry once the branch has a commit.
+  work item. The task of a start repeats that entry, except where nothing was done on the
+  branch yet and it needs no rebase.
 - **Where the session cannot read the pull request either**, as in a sandbox
   without a network, the request tells it to ask the owner. The run waits for
   that answer, because a guess could let a merge go on.

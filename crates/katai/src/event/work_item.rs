@@ -29,8 +29,8 @@ pub enum WorkItemStatus {
     /// Its plan is being written or waits for the owner.
     Draft,
     /// The owner approved its plan or left that review out. A work item returns
-    /// to this status where the merge withdraws the owner's approval of its
-    /// pull request.
+    /// to this status where the merge or the build withdraws the owner's
+    /// approval of its pull request.
     Approved,
     /// The owner approved the review of its pull request or left it out, or the
     /// pull request was merged outside the stages. The merge stage still has to

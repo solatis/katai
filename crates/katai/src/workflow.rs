@@ -98,8 +98,8 @@ fn needs_build(u: &WorkUnit, work_items_with_passing_checks: &BTreeSet<Slug>) ->
             .iter()
             .all(|w| is_ready_to_merge(w, work_items_with_passing_checks)),
         // Once the lessons are recorded, the unit goes to the merge whatever
-        // its checks say. Only a work item whose approval the merge withdrew
-        // is `approved` again, and the build repairs it.
+        // its checks say. Only a work item whose approval the merge or the
+        // build withdrew is `approved` again, and the build repairs it.
         Some(LessonsStatus::Recorded) => u
             .work_items
             .iter()

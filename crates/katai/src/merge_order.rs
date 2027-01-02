@@ -162,7 +162,7 @@ pub fn compute_merge_order(
     let mut unplaced = planned.clone();
     place_work_items_above(unit_base_branch, &mut unplaced, &mut order);
 
-    // 3. place what was not reached
+    // 3. do the same from each other base
     let on_unknown_base: Vec<(&Slug, &BranchName)> = unplaced
         .iter()
         .filter(|(_, h)| unplaced.values().all(|other| other.branch != h.base_branch))

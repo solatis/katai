@@ -661,7 +661,7 @@ fn merged_pull_request(base: &str, commit: &CommitId, minutes: i64) -> PullReque
 
 impl Scene {
     /// Returns the list where the host has `pull_requests`, each with its branch. The
-    /// owner withdrew the approval of the work items in `withdrawn`.
+    /// approval of the work items in `withdrawn` was withdrawn.
     fn list_with(&self, pull_requests: &[(&str, PullRequest)], withdrawn: &[&str]) -> String {
         let cx = load_command_context(&self.input_of("s2")).unwrap();
         let read = |branch: &BranchName, _| {

@@ -144,10 +144,11 @@ first katai, 17 of 25 pairs of such work items did.
     drops all of its commits.
 
   `katai work-item list` therefore starts from the branch on which the work item lay
-  when it was last pushed, or given to a subagent that reads it. Where neither says it,
-  git has lost its record of a branch, or another work item has one of the commits too,
-  the list calls the commit a guess. It does not where the work item was started from the
-  unit's base and the record shows that all of its commits were made on its own branch.
+  when it was last pushed, or given to a subagent that reads it. The list calls the commit
+  a guess where neither says it and the order below changed. It does the same where git has
+  lost its record of a branch, and where another work item has one of the commits too. It
+  does not where the work item was started from the unit's base and the record shows that
+  all of its commits were made on its own branch.
 
 - **For a guess the list prints no command** (owner, 2027-01-02). It names the commits that
   a rebase from there would move, carry along or leave out, and the session works out the

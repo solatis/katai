@@ -1,7 +1,8 @@
-//! Where one work item of a unit stands: how its branch lies to the branch below it, and what
-//! its worktree holds that no commit does. It is read from git, the plans and the disk at each
-//! call and never stored, so it cannot be out of date after a session ended in the middle of
-//! its work.
+//! Where one work item of a unit stands, and the text that says so: how its branch lies to the
+//! branch below it, what its worktree holds that no commit does, its checks, its pull request
+//! and the owner's review. It is read at each call from git, the plans, the disk, the code
+//! host and the server and never stored, so it cannot be out of date after a session ended in
+//! the middle of its work.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -130,8 +131,8 @@ pub struct RebaseDoubt {
 pub enum BranchStatus {
     /// The branch does not exist. The work item was not started, or its branch was deleted.
     NoBranch,
-    /// The branch holds the newest commit of its base branch, and no commit of a work item
-    /// that is not below it.
+    /// The branch holds the newest commit of its base branch. As far as katai knows, it holds
+    /// no commit of a work item that is not below it.
     NoRebaseNeeded {
         commit_count: u64,
         branch_point: BranchPoint,
@@ -245,7 +246,8 @@ struct RecordedOwners {
     /// was made.
     possible_owner: Option<Slug>,
     /// Whether the record says of each of these commits that it was made on the branch of the
-    /// work item itself. After a rebase of several commits it says so only of the last.
+    /// work item itself. After a rebase of several commits it says so only of the last. Merges
+    /// and commits that change nothing are not looked at.
     are_all_own: bool,
 }
 
@@ -347,10 +349,10 @@ fn find_old_base(
 ) -> Result<Option<OldBase>, GitQueryError> {
     // `find_branch_point` starts at the branch in the line `Base:`. After a change of the
     // merge order this line names the branch that the work item has to lie on, and the
-    // rebase needs the one that it lay on. From the new one git gives a wrong commit. For
-    // the work item that goes ahead it is too old, and the rebase would carry the commits
-    // of the passed one along. For the passed one it can be its own head, and the rebase
-    // would drop all of its commits (ADR-40).
+    // rebase needs the one that it lay on. Asked where the work item left the new one, git
+    // gives a wrong commit. For the work item that goes ahead this commit is too old, and the
+    // rebase would carry the commits of the passed one along. For the passed one it can be its
+    // own head, and the rebase would drop all of its commits (ADR-40).
     //
     // 1. We ask for the branch that the work item lay on last, and take the line `Base:`
     //    only where nothing says it.
@@ -359,10 +361,10 @@ fn find_old_base(
     //    item without a commit of its own it is the head.
     // 3. We call the answer a guess where git lost its record of a branch. We do the same
     //    where the answer rests on the line `Base:` alone and the order below the work item
-    //    changed, where the record of the branches disagrees with the order, and where the
-    //    commit that we found can be one of its own. None of this matters for a work item that
-    //    was started from the unit's base, beside the others, and whose commits were all made
-    //    on its own branch.
+    //    changed, where the record of the branches disagrees with the order, where the head
+    //    may belong to another work item, and where the commit that we found can be one of its
+    //    own. None of this matters for a work item that was started from the unit's base,
+    //    beside the others, and whose commits were all made on its own branch.
 
     // 1. find where it lay
     let folder = &i.main_worktree;
@@ -381,6 +383,9 @@ fn find_old_base(
     let mut owners = read_recorded_owners(git, i, w, &point.commit)?;
     let mut is_other_expected = true;
     if let Some((commit, other)) = owners.last_of_other {
+        // The commits of the other one are expected where it was below this one before the
+        // order changed. `stack` has the base that this one lay on, and `i.stack` has the one
+        // that it has to lie on.
         is_other_expected = stack.merged_into_unit_base.contains(&other)
             || list_work_items_above(&stack.plan_headers, &other).contains(w.slug);
         // The record says whose the head is, so the work item has no commit of its own, and no
@@ -410,8 +415,8 @@ fn find_old_base(
 }
 
 /// Finds which of `counted`, commits that count as those of `w`, another work item has too,
-/// and returns each with the first such one. It passes over the commits in `own_beside_upper`
-/// where the other one lies above `w` by the plans.
+/// and returns each with the first such one. `own_beside_upper` has the commits that stay those
+/// of `w` where only a work item above it has them too, because that one can hold an old copy.
 fn find_shared_commits(
     git: &Git,
     i: &WorkItemReportInput,
@@ -479,9 +484,9 @@ fn find_foreign_commits(
     if counted.is_empty() {
         return Ok(Vec::new());
     }
-    // A branch above has copies of the commits of `w` after each rebase of `w`, and then they
-    // are no sign of a mistake. One below has such copies where a rebase of `w` carried its
-    // commits along.
+    // After a rebase of `w`, a branch above it still has the old copies of its commits. Such
+    // copies are no sign of a mistake. Copies in a branch below are one, because a rebase of
+    // `w` can have carried the commits of that branch along.
     let rebased = list_commits_rebased_on_branch(git, &i.main_worktree, &w.reference)?;
     find_shared_commits(git, i, w, &counted, &rebased)
 }
@@ -922,7 +927,8 @@ fn format_rebase(
     match (&p.worktree, doubt) {
         // git refuses a rebase until the open operation is finished or taken back. In a
         // worktree that is behind `origin` the rebase would leave the newer commits out, and a
-        // push would then remove them. The next list says how to go on.
+        // push would then remove them. The entry says further down how to mend either, and the
+        // next run of the command gives the rebase.
         (Some(t), _) if t.operation_in_progress.is_some() || t.is_behind_origin => {}
         (_, Some(_)) => lines.push(format!(
             "So katai gives no command for it. Look at these commits first, and then move exactly those of this work item onto `{onto}`."

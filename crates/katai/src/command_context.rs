@@ -229,8 +229,9 @@ fn find_work_unit_base_branch(
 
 /// Finds the base branch of the unit and which of its work items are merged into it, and
 /// returns both with `work_items`, which are all work items of the unit, and `plan_headers`,
-/// the headers of their plans. `pull_requests` has the pull requests that the host gave, and is empty for a command that
-/// does not ask the host. Fails where the unit has no base branch.
+/// the headers of their plans. `pull_requests` has the pull requests that the host gave, and
+/// is empty for a command that does not ask the host. Fails where the unit has no base
+/// branch.
 pub fn read_work_item_stack(
     cx: &CommandContext,
     work_items: Vec<WorkItem>,

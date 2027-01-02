@@ -638,7 +638,8 @@ impl UnitRepository {
     }
 }
 
-/// Checks the list on `work_item` after `operations`. No work item has a commit before them.
+/// Checks the list on `work_item` after `operations`. No work item has a commit before them,
+/// and `order` is the merge order that holds after them.
 fn check_history(operations: &[Operation], order: Vec<usize>, work_item: usize) {
     let tmp = TempDir::new().unwrap();
     let folder = dunce::canonicalize(tmp.path()).unwrap();
@@ -668,7 +669,9 @@ fn a_commit_that_only_the_branch_of_another_work_item_explains_makes_a_guess() {
     check_history(&started_from_above, vec![0, 1, 2], 0);
 
     // `b` starts from the first of two commits of `a` that one rebase made. The record of `a`
-    // names only the second one.
+    // names only the second one. `b` goes below `a`, and a reader then gets the task to read
+    // `b`. After that `c`, which has a commit, goes below `b`, so the task no longer names the
+    // branch in the line `Base:`, and the list takes the one of the task.
     let started_from_rebased = [
         Operation::Commit(0),
         Operation::Commit(0),
