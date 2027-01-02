@@ -210,6 +210,24 @@ const PUSH_ROWS: &[SceneRow] = &[
         },
     },
     SceneRow {
+        name: "the session puts its own commit on one of somebody else and rebases both",
+        run: |s| {
+            s.start_stack();
+            s.push("a", &NO_PULL_REQUEST);
+            s.git_in_worktree(&["switch", "-q", "--detach", "low"]);
+            commit_file(&s.git, &s.worktree, "host.rs", "fn host() {}\n");
+            s.git_in_worktree(&["push", "-q", "origin", "HEAD:refs/heads/low"]);
+            s.git_in_worktree(&["switch", "-q", "low"]);
+            commit_file(&s.git, &s.worktree, "low-3.rs", "fn low() {}\n");
+            // The branch never points to the commit of somebody else itself.
+            s.git_in_worktree(&["rebase", "-q", "origin/low"]);
+            s.push_to_main("other.rs", "low");
+            s.git_in_worktree(&["rebase", "-q", "origin/main"]);
+            s.push("a", &NO_PULL_REQUEST);
+            assert_eq!(s.find_remote_commit("low"), Some(s.head_of("low")));
+        },
+    },
+    SceneRow {
         name: "a clone of one branch pushes twice",
         run: |s| {
             s.start_stack();
@@ -298,6 +316,28 @@ const PUSH_FAILURE_ROWS: &[SceneRow] = &[
                 panic!("{e:?}");
             };
             assert_eq!(operation, OperationInProgress::Rebase);
+        },
+    },
+    SceneRow {
+        name: "somebody else pushed a commit, and the session rewrote the branch",
+        run: |s| {
+            s.start_stack();
+            s.push("a", &NO_PULL_REQUEST);
+            s.git_in_worktree(&["switch", "-q", "--detach", "low"]);
+            let other = commit_file(&s.git, &s.worktree, "host.rs", "fn host() {}\n");
+            // git does not move `origin/low` for a push that names the folder.
+            let url = s.origin_folder();
+            s.git_in_worktree(&["push", "-q", url.to_str().unwrap(), "HEAD:refs/heads/low"]);
+            s.git_in_worktree(&["switch", "-q", "low"]);
+            s.git_in_worktree(&["commit", "-q", "--amend", "-m", "once more"]);
+            let refusal = PushWorkItemRefusal::UnknownRemoteCommits {
+                branch: branch("low"),
+                commits: vec![other],
+            };
+            s.expect_push_refusal("a", &NO_PULL_REQUEST, &refusal);
+            // The first call fetched the commit, so this one starts where another worktree
+            // would have fetched it.
+            s.expect_push_refusal("a", &NO_PULL_REQUEST, &refusal);
         },
     },
     SceneRow {

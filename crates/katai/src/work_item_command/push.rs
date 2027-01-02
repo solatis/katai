@@ -17,13 +17,13 @@ use crate::commit_id::CommitId;
 use crate::event::{WorkItem, WorkItemActivity};
 use crate::git_queries::{
     OperationInProgress, find_local_branch_commit, find_origin_branch_commit,
-    local_branch_reference, origin_branch_reference,
+    list_commits_never_on_branch, local_branch_reference, origin_branch_reference,
 };
 use crate::plan_header::PlanHeader;
 use crate::programs::{Git, ProgramExecutionError, escape_control_characters};
 use crate::repository_state::{BranchName, PullRequestState};
 use crate::slug::Slug;
-use crate::work_item_report::{WorkItemReportInput, read_work_item_report};
+use crate::work_item_report::{WorkItemReportInput, format_commits, read_work_item_report};
 
 #[cfg(test)]
 mod tests;
@@ -42,6 +42,11 @@ pub enum PushWorkItemRefusal {
     /// The repository has no local branch of that name.
     NoBranch {
         branch: BranchName,
+    },
+    /// The branch of `origin` has `commits`, which the local one never had, by git's record.
+    UnknownRemoteCommits {
+        branch: BranchName,
+        commits: Vec<CommitId>,
     },
     /// The branch holds only a part of the work until the operation is finished.
     OperationInProgress {
@@ -62,6 +67,10 @@ impl fmt::Display for PushWorkItemRefusal {
             ),
             Self::NoBranch { branch } => format!(
                 "this repository has no local branch `{branch}`. `katai work-item start` makes it"
+            ),
+            Self::UnknownRemoteCommits { branch, commits } => format!(
+                "`origin/{branch}` has commits that the local branch never had: {}. Put the commits of the local branch on top of `origin/{branch}` first, so that none of these is lost",
+                format_commits(commits)
             ),
             Self::OperationInProgress {
                 operation,
@@ -177,6 +186,30 @@ fn check_local_state(
         }))
 }
 
+/// Refuses the push where the branch of `origin`, whose commit is `remote`, has a commit that the
+/// local one with the head `head` never had.
+fn check_remote_commits(
+    git: &Git,
+    folder: &Path,
+    branch: &BranchName,
+    head: &CommitId,
+    remote: &CommitId,
+) -> Result<(), PushWorkItemError> {
+    // A commit that the local branch had before is the session's own, or one that it took from
+    // the remote, and then rewrote or took back. Where git lost its record of the branch, such a
+    // commit is refused too. git itself refuses that push as well.
+    let reference = local_branch_reference(branch);
+    let commits =
+        list_commits_never_on_branch(git, folder, &reference, head, remote).map_err(wrap_other)?;
+    if commits.is_empty() {
+        return Ok(());
+    }
+    let branch = branch.clone();
+    Err(PushWorkItemError::Refused(
+        PushWorkItemRefusal::UnknownRemoteCommits { branch, commits },
+    ))
+}
+
 /// Pushes `branch` to `origin`, also where it was rewritten.
 fn push_branch(git: &Git, folder: &Path, branch: &BranchName) -> Result<(), PushWorkItemError> {
     let local = local_branch_reference(branch);
@@ -235,9 +268,9 @@ fn check_and_push_branch(
     //
     // 1. We refuse what needs no network: a merged work item, a closed pull request and a
     //    missing branch.
-    // 2. We fetch the branch, because somebody can have pushed to it since the last fetch. This
-    //    comes before the report on the work item, which takes the branch of `origin` for the
-    //    head where that one is ahead.
+    // 2. We fetch the branch, and refuse a push over a commit of somebody else. This comes
+    //    before the report on the work item, which takes the branch of `origin` for the head
+    //    where that one is ahead.
     // 3. We read that report, and refuse a branch in the middle of an operation.
     // 4. We push where the remote lacks the head, and report it to the server. The push went
     //    through by then, so a failed report is a warning.
@@ -246,7 +279,7 @@ fn check_and_push_branch(
     let (git, folder, branch) = (&cx.git, &input.main_worktree, &h.branch);
     let head = check_local_state(git, input, &w.slug, h)?;
 
-    // 2. fetch the branch
+    // 2. fetch the branch, and look for commits of somebody else
     let is_on_origin =
         fetch_branch(git, folder, branch, &report_line).map_err(PushWorkItemError::Fetch)?;
     let mut pushed = find_origin_branch_commit(git, folder, branch).map_err(wrap_other)?;
@@ -257,6 +290,9 @@ fn check_and_push_branch(
         git.run(folder, &["update-ref", "-d", &reference])
             .map_err(wrap_other)?;
         pushed = None;
+    }
+    if let Some(remote) = &pushed {
+        check_remote_commits(git, folder, branch, &head, remote)?;
     }
 
     // 3. read the report

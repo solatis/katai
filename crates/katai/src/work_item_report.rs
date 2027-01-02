@@ -876,7 +876,7 @@ fn format_foreign_commits(commits: &[(CommitId, Slug)]) -> String {
 const GUESS_TEXT: &str = "That commit is a guess, because git's record of the branches does not say for sure where the commits of this work item start.";
 
 /// Lists commits, as `9e01d4a, 77b0c12`.
-fn format_commits(commits: &[CommitId]) -> String {
+pub fn format_commits(commits: &[CommitId]) -> String {
     let texts: Vec<_> = commits.iter().map(CommitId::abbreviated).collect();
     texts.join(", ")
 }
