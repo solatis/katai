@@ -607,7 +607,8 @@ pub fn find_other_work_item_commits(
         shown.retain(|c| !made.contains(c));
         rebased = list_rebased_commits(git, folder, &own.reference)?;
     }
-    // These are all commits of the pull request. Item 4 asks only for those in `shown`.
+    // git reads these for a whole range, so they are all commits of the pull request. Item 4 asks
+    // only for those in `shown`.
     let compared = read_comparable_commits(git, folder, head, &[base])?;
     let above = list_work_items_above(&s.plan_headers, slug);
     let mut certain: BTreeMap<&str, &Slug> = BTreeMap::new();
@@ -725,6 +726,8 @@ pub fn find_dropped_commits(
         Some(base) => s.with_base_branch(slug, base),
         None => s.clone(),
     };
+    // Without a commit in common with the branches below, nothing says which commits were its
+    // own, so none is named.
     let Some((start, _)) = find_branch_point(git, folder, &stack, slug, &earlier.head)? else {
         return Ok(Vec::new());
     };

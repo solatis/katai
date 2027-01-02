@@ -353,9 +353,10 @@ pub fn list_commits_never_on_branch(
     if unknown.is_empty() {
         return Ok(unknown);
     }
-    // The oldest entry of the record also names the commit from which it moved the branch.
-    // `git reflog` does not print that one. The search for the fork point reads it too, and
-    // returns the latest commit of the history of `to` that the branch once pointed to.
+    // Each entry of the record has the commit before the move of the branch and the one after
+    // it. `git reflog` prints only the one after, so the first commit of all is missing there.
+    // The search for the fork point reads both. It returns the latest commit of the history of
+    // `to` that the branch once pointed to.
     let fork_point = find_fork_point(git, folder, reference, to)?;
     let record: BTreeSet<String> = read_reflog(git, folder, reference)?
         .into_iter()

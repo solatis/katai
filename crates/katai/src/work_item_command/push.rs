@@ -380,8 +380,8 @@ fn check_lower_work_item(
     };
     let folder = &i.main_worktree;
     let refuse = |r| Err(PushWorkItemError::Refused(r));
-    // `tip` is the local branch, which can have commits that `pushed` lacks. Where there is no
-    // local one, both are the branch of `origin`.
+    // `tip` can have commits that `pushed` lacks, because it is the local branch, except where
+    // there is none or where the one of `origin` is ahead.
     let tip = find_branch_tip(git, folder, &lower.branch).map_err(wrap_other)?;
     let pushed = find_origin_branch_commit(git, folder, &lower.branch).map_err(wrap_other)?;
     let (Some(tip), Some(pushed)) = (tip, pushed) else {
@@ -587,15 +587,15 @@ fn check_and_push_branch(
     //    one, the report would take its commit for the head.
     // 3. We read that report, and refuse a branch in the middle of an operation, a merge on the
     //    host that the clone does not have, a lower work item that has to go first, commits of
-    //    another work item, and a branch without a commit of its own. We ask for the lower one
-    //    before we ask for commits of its own. Where two work items changed places, the upper
-    //    one can seem to have none until the lower one is rebased, and the lower one is then
-    //    what the caller has to push. On a fork each pull request goes into the unit's base, so
+    //    another work item, and a branch without a commit of its own. The check of the lower
+    //    one comes before that of the empty branch. Where two work items changed places, the
+    //    upper one can look empty until the lower one is rebased, and the caller has to hear
+    //    that the lower one goes first. On a fork each pull request goes into the unit's base, so
     //    nothing there depends on the lower one.
     // 4. We compare the branch with what was pushed before, and name the commits that are gone
     //    at once. The push moves `origin/<branch>`, so a second call after a lost output would
     //    find nothing.
-    // 5. We push where the remote lacks the head, and report it to the server. The push went
+    // 5. We push where the branch of the remote is not at the head, and report it to the server. The push went
     //    through by then, so a failed report is a warning.
     // 6. We say what has to happen to the pull request. It gets a new base only after the push.
     //    With the new base first, and where the push then fails, the pull request of a work item

@@ -365,8 +365,8 @@ enum WorkItemCommand {
     /// request, the output says what to open or to change. Where the setting
     /// `pull_request_skill` names a skill, it pushes nothing and prints what that skill needs.
     ///
-    /// It says on standard error before it waits for git, because git may wait for the
-    /// owner's key. There it also names each commit that the last push had and the branch no
+    /// Before git starts, a line on standard error says so, because git may wait for the
+    /// owner's key. There the command also names each commit that the last push had and the branch no
     /// longer has, and pushes all the same. It leaves out edited commits, merges, commits that
     /// change nothing, and commits that another work item has, other than one above.
     ///

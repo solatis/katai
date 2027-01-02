@@ -589,8 +589,8 @@ fn fetch_branch(
 pub enum StartWorkItemError {
     /// Nothing was made.
     Refused(StartWorkItemRefusal),
-    /// The unit's base branch was not fetched, and the new branch has to start from it. Where it
-    /// does not, only a local query of git that failed beside the fetch gives this case.
+    /// The unit's base branch was not fetched, and the new branch has to start from it. A query
+    /// of the local repository that fails around the fetch gives this case for every branch.
     Fetch(BranchFetchError),
     /// What a function that the command called returned, such as the error of a plan that
     /// cannot be read.
