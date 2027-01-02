@@ -139,8 +139,9 @@ sentence of the rule the code departs from.
   errors apart by their type or their code, because git exits with 128 for
   each failure (owner, 2026-12-23).
 - **`code_host.rs` tells a host without drafts by the host's message**, which
-  `open_pull_request` looks for in the error output of `gh`. This departs from
-  the same rule, because `gh` exits with 1 for each failure. If katai opened an
+  `open_pull_request` looks for in the error output of `gh`. This departs
+  from the rule "An error says what failed" of `code.md`, a caller tells
+  errors apart by their type or their code, because `gh` exits with 1 for each failure. If katai opened an
   ordinary pull request after every failure, it would also open one where the host
   has drafts, and nobody asked for that (owner, 2027-01-02).
 - **The behaviors below have no test, and none is added for them**, also
