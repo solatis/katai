@@ -303,9 +303,9 @@ class CloneSkillsTest(unittest.TestCase):
         self.skills = install.read_skills(CLONE)
 
     def test_the_skills_of_the_clone_render_for_every_profile(self):
-        # `kt-codebase-analysis` stands for the skills of the clone, so that
-        # a read that finds none fails here.
-        self.assertIn("kt-codebase-analysis", self.skills)
+        # `kt-start` stands for the skills of the clone, so that a read that
+        # finds none fails here.
+        self.assertIn("kt-start", self.skills)
         parsed = install.with_parsed_subagents(self.skills)
         for agent, p in install.PROFILES.items():
             with self.subTest(agent):

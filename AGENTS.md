@@ -166,12 +166,6 @@ This file is for agents that change katai itself.
   handover tool that the manifest records for each installed agent.
   Each folder of scripts holds its tests:
   `python3 -m unittest` in that folder.
-- `skills/kt-codebase-analysis/` runs when the owner types it or asks for
-  it, also outside the stages. Its `scripts/` holds the step script, which
-  imports `role_models.py` of `kt-standards`, so it needs that skill beside
-  it, and its tests: `python3 -m unittest` in that folder. Its subagent
-  `subagents/kt-explorer.md` explores one focus area, the part of the
-  codebase that the session running the skill assigns to it.
 - `doc/adr/` holds katai's decision records.
 
 ## Documentation strategy

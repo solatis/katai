@@ -119,9 +119,9 @@ were deleted. The frame and the steps of each stage hold its sentences.
   is nothing to do, which costs the session a turn. A function that leaves
   out every template of a step cannot drop the step either, because a step
   without a template still prints its title and its commands.
-- The texts as strings in the script, as the codebase analysis holds them.
-  Prettier, the prose rules and a reviewer read a markdown file as they
-  read every other text of katai, and none of them reads a string.
+- The texts as strings in the script. Prettier, the prose rules and a
+  reviewer read a markdown file as they read every other text of katai, and
+  none of them reads a string.
 - One text with "where X, else Y" for the model to decide, and one whole
   file per context, which holds what the contexts share once per file.
 - A read of the repository per step, which is slow and can change under a

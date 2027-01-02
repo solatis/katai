@@ -79,8 +79,8 @@ that extension, as record 0018 says.
 
 ## Consequences
 
-An agent without subagents cannot run the codebase analysis, and katai has
-no implementation for it.
+An agent without subagents cannot run the scouts of the seed and the readers
+of the checks, and katai has no implementation for it.
 
 A capability that one agent has alone is not used. All three agents take a
 model when a session starts a subagent, Codex behind a feature, so katai

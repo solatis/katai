@@ -40,10 +40,8 @@ skipping what an earlier survey already covered:
 The seed hands a question to a subagent only as the step `scouts` says:
 where something is, how a mechanism outside the scoped set works, or whether
 something holds at every site of a large set. Run that step before the first
-such question goes out. `kt-codebase-analysis` builds an understanding for
-the owner to read, and a stage runs it only when the owner asks for it. A
-scout's answer and that skill's summary are both maps, as step 3 says, so
-the seed still reads in the order above.
+such question goes out. A scout's answer is a map, as step 3 says, so the
+seed still reads in the order above.
 
 When sources disagree, the tree wins over any document for what exists
 today, and an `owner` claim wins over an `agent` claim for what should

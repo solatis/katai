@@ -10,13 +10,12 @@ documents, and then reads that set itself. Where a repository has no
 a large tree that search opens many files that the report never names, and
 they stay in the session for the rest of the seed.
 
-`kt-codebase-analysis` sends exploration agents out, and the seed did not
-use them. Its text said that a stage runs that skill only when the owner
-asks. The skill fits the seed badly as it is. Its deepen step repeats the
-seed's own reading. Its summary has five sections that the seed would read
-and then check line by line. Its exploration agents report without
-`path:line` and are asked why the code was written as it is, which the seed
-forbids to invent.
+A general analysis of a codebase, which sends exploration agents out and
+sums up their reports, fits the seed badly. Its own reading after the
+reports repeats the seed's reading. Its summary is long, and the seed would
+read it and then check it line by line. Its exploration agents report
+without `path:line` and are asked why the code was written as it is, which
+the seed forbids to invent.
 
 An agent's answer differs in how the session can check it. A place is
 checked by opening it. A path through the code is checked hop by hop. A
@@ -56,19 +55,14 @@ A `no` at every site of a sweep that the unit would build on stays `agent`
 by provenance, and the challenge round puts it to the owner with the count
 of sites and what the searches may miss.
 
-The survey step of `kt-codebase-analysis`, which explores the codebase in
-parallel, sends its subagent `kt-explorer` in the role explore. A stage runs
-that skill only when the owner asks.
-
 ## Rejected alternatives
 
-- The seed runs `kt-codebase-analysis` whole. Its deepen rounds and its
+- The seed runs a general analysis of the codebase. Its reading and its
   summary repeat what the seed does under a stricter rule, and the session
   would pay for both.
-- The seed runs only the exploration steps of that skill's script. An agent
+- The seed sends exploration agents that run the steps of a script. An agent
   needs a shell to run them, and katai's scouts have no shell, because a
   shell can write.
-  The steps ask for reasons and report no `path:line`.
 - One scout, with the model chosen at each dispatch. The three kinds differ
   in what they report and in what they must not do, which is a stance. A
   model chosen per dispatch is also a judgment of how hard an area is,
@@ -97,10 +91,6 @@ that skill only when the owner asks.
 A seed in a repository without a map starts agents, which cost tokens in a
 burst. Record 0009 has the plan stage land the orientation that the root
 file lacks, so a later unit finds a map and asks fewer "where" questions.
-
-Two mechanisms explore a tree: the scouts, and the subagent `kt-explorer`
-of `kt-codebase-analysis`, which runs that skill's script and needs a shell.
-They share nothing.
 
 The count of twenty, the three forms and the three subagent files rest on
 no unit built with them. The first seeds in a repository without a map show

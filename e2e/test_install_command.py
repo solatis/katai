@@ -28,7 +28,7 @@ class InstallCommandTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         # One installed skill shows that the program found the clone it lies
         # in. CloneSkillsTest of test_install.py checks every skill.
-        skill_md = os.path.join(home, ".claude", "skills", "kt-codebase-analysis", "SKILL.md")
+        skill_md = os.path.join(home, ".claude", "skills", "kt-start", "SKILL.md")
         self.assertTrue(os.path.isfile(skill_md))
 
 

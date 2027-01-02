@@ -24,7 +24,7 @@ over the call there.
 Each subagent has one of three roles, named by purpose (owner, 2026-12-02,
 "I actually would call them by purpose"):
 
-- explore finds and reads cheaply: `kt-locator` and `kt-explorer`.
+- explore finds and reads cheaply: `kt-locator`.
 - trace follows code across files: `kt-tracer` and `kt-sweeper`.
 - judge judges critically: `kt-attacker`, `kt-auditor`, `kt-cold-reader` and
   `kt-remark-reader`, the reader of the postmortem.
@@ -41,8 +41,8 @@ A model changes without a reinstall.
 
 Each place that starts a subagent names its role and prints the model line of
 that role: `reader_task.py`, `attack_task.py` of the plan stage,
-`postmortem_task.py` of the postmortem stage, the survey of `kt-codebase-analysis`
-and the step `scouts` of `kt-start`. The line lists the model of every
+`postmortem_task.py` of the postmortem stage and the step `scouts` of
+`kt-start`. The line lists the model of every
 installed agent, as in
 `model: trace -- claude sonnet; codex gpt-6.2-sol; pi unset, the session's model until the seed asks`,
 and an agent whose role runs on the session's model reads
