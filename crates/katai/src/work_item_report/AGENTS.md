@@ -1,7 +1,7 @@
 # crates/katai/src/work_item_report/
 
-The test of the rebases that `src/work_item_report.rs` prints. What it says in each state
-of a work item is tested through the command, in `src/work_item_command/tests.rs`.
+The test of the rebases that `src/work_item_report.rs` prints and of the commits that it
+finds gone. What the list says in each state of a work item is tested through the command, in `src/work_item_command/tests.rs`.
 
 | File       | What                                                                                                                                                                                                                                                                                                                                                                                                                                                             | When to open                                                                                                                             |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
