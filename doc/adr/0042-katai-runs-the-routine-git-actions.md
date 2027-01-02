@@ -53,8 +53,8 @@ wait of a git command on the network to the first command that has one.
 - **A command that is run again does only what is missing.** It does not push a
   branch twice, and it does not open a second pull request.
 - **A command that fetches, pushes, or opens or changes a pull request says so
-  first.** It prints that git is running and may need the owner's key, such as the
-  touch of a security key. Then it waits until git ends, and it gives the result or
+  first.** For a fetch and a push it prints that git is running and may need the owner's
+  key, such as the touch of a security key. Then it waits until git ends, and it gives the result or
   the reason in the same call (owner, 2026-12-31, who picked "Wait, and say so
   first"). The line stands before the wait, so a session that shows the output of a
   running command shows it to the owner in time. Record
@@ -90,14 +90,16 @@ wait of a git command on the network to the first command that has one.
 - **The work items of a stack are pushed from the bottom up, and each pull request gets
   its new base after the push of its branch.** The command refuses a work item while the
   one directly below is not pushed, while `origin` lacks a commit that the two branches
-  share, and while the one below has an open pull request with an old base. Where two work
+  share, and while the one below has an open pull request with an old base. Where `origin`
+  is a fork, each pull request goes into the unit's base, and no order is asked for. Where two work
   items changed places, pushing in the other order closes the pull request of the one that
   is now below, on GitHub, as the consequences say. The base changes after
   the push, because the first push has to come before the pull request anyway, and one
   order then serves every call.
 - **Where the setting `pull_request_skill` names a skill, `katai work-item push` pushes
   nothing**, because that skill takes the steps on pull requests. The command prints
-  what the skill needs: the branch, the branch below it and the title.
+  what the skill needs: the branch, the base of the pull request, the title, and the file
+  with the text where the call names one.
 - **Where katai cannot open the pull request, it pushes the branch and asks the
   session to open the draft**, with the title, the base and the text. This is so where
   `gh` is missing or has no login for the host, and where `origin` is a fork of the
