@@ -1,6 +1,6 @@
-//! The test of the rebases that the list prints, on scratch repositories that the real `git`
-//! makes. What the list says in each state of a work item is tested through its command, in
-//! `src/work_item_command/tests.rs`.
+//! The tests of the rebases that `katai work-item list` prints, on scratch repositories that
+//! the real `git` makes. What the list says in each state of a work item is tested through the
+//! command, in `src/work_item_command/tests.rs`.
 
 use super::*;
 use crate::branch_points::{find_work_items_merged_into_unit_base, read_plan_headers};
@@ -63,18 +63,20 @@ enum Operation {
     /// The work item at this place of the merge order and the one above it change places, and
     /// the plans say so.
     SwapOrder(usize),
-    /// The session runs what the list prints for each work item up to this one.
+    /// The session rebases each work item from the lowest up to this one. It runs what the
+    /// list prints, and where that is no command, the right rebase.
     Rebase(usize),
     /// The session rebases and pushes the work item, and gives its pull request the base
     /// branch that the plan names.
     Push(usize),
-    /// A reader gets the work item to read.
+    /// A reader gets the work item to read. The task then says on which branch the work item
+    /// lay, which the list uses after a change of the order.
     Read(usize),
     /// The lowest work item is pushed and merged.
     Merge {
         is_squash: bool,
     },
-    /// git loses its record of the branch.
+    /// git loses its record of the branch, from which the list reads who made a commit.
     LoseReflog(usize),
 }
 
@@ -124,8 +126,8 @@ fn name_branch(work_item: usize) -> String {
     format!("item-{}", WORK_ITEMS[work_item])
 }
 
-/// A repository with a branch for each work item, and the model of what it has to hold. The
-/// main worktree has the branch checked out that the test works on.
+/// A repository with a branch for each work item, and the model of what it has to hold. It has
+/// only its main worktree, in which each operation checks out what it needs.
 struct UnitRepository {
     git: Git,
     folder: PathBuf,
@@ -317,7 +319,8 @@ impl UnitRepository {
         };
         let slugs: Vec<Slug> = (0..WORK_ITEMS.len()).map(slug_of).collect();
         let plan_headers = read_plan_headers(&self.work_unit_folder, &slugs).unwrap();
-        // The pull request says what is merged, and the status comes later.
+        // No status says `merged` here. In a unit the session writes it after the merge, and
+        // until then only the pull request tells.
         let work_items: Vec<WorkItem> = slugs
             .iter()
             .map(|slug| WorkItem {
@@ -385,8 +388,7 @@ impl UnitRepository {
 
     /// Runs the rebase that the entry of the work item prints, and holds the branch after it
     /// against the model. Where the entry prints none because its base is a guess, the right
-    /// one runs, and the entry has to name each commit that a rebase from that base gets
-    /// wrong.
+    /// one runs, and `check_wrong_commits_are_named` looks at what the entry says.
     fn rebase(&self, work_item: usize) -> Result<(), TestCaseError> {
         let (branch, base) = (name_branch(work_item), self.base_reference(work_item));
         // The list prints a rebase only for a branch that a worktree has.
@@ -454,8 +456,9 @@ impl UnitRepository {
         Ok(())
     }
 
-    /// Checks that `entry` calls its base a guess, and that it names what goes wrong where
-    /// the commits `moved` count as those of the work item.
+    /// Checks the entry of a work item for which katai takes the wrong commits, `moved`. The
+    /// entry has to call its base a guess. It has to name each commit of another work item
+    /// among them, and each own commit that is missing.
     fn check_wrong_commits_are_named(
         &self,
         work_item: usize,
@@ -533,6 +536,7 @@ impl UnitRepository {
             stack_snapshot: Some(StackSnapshot {
                 branch_point,
                 branch_below,
+                // The report does not read them.
                 other_work_items: Vec::new(),
             }),
         };
@@ -626,7 +630,8 @@ impl UnitRepository {
                 // An earlier operation can have removed it already.
                 let _ = fs::remove_file(self.folder.join(log));
             }
-            // A merged work item does not change any more.
+            // The history was drawn without a look at what is there, so an operation can name a
+            // merged work item, which does not change any more, or have nothing to work on.
             _ => {}
         }
         Ok(())
@@ -702,7 +707,8 @@ proptest! {
             .filter(|w| !r.order.contains(w))
             .map(slug_of)
             .collect();
-        // One without a commit lies on the unit's base too, and it is not merged.
+        // The head of a work item without a commit is on the unit's base too, and this does not
+        // make it a merged one.
         prop_assert_eq!(r.read_input().stack.merged_into_unit_base, merged);
     }
 }

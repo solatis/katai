@@ -95,7 +95,7 @@ pub struct WorkItemReportInput {
     pub pull_requests: BTreeMap<Slug, PullRequest>,
     /// Why katai could not read a pull request, by its work item.
     pub unreadable_pull_requests: BTreeMap<Slug, PullRequestReadError>,
-    /// The owner's review of each work item, as the server gave it.
+    /// The owner's review of each work item of `stack`, as the server gave it.
     pub reviews: BTreeMap<Slug, WorkItemReview>,
     pub ci: CiSettings,
     /// The worktrees of the repository, as `list_worktrees` returns them.
@@ -178,8 +178,9 @@ struct StartedWorkItem<'a> {
     made_commits: Vec<CommitId>,
 }
 
-/// Returns the branch that `w` lay on when it was last pushed or last read, or `None` where
-/// its branch was rewritten since and where neither happened. `tasks` are the tasks of its
+/// Returns the branch that `w` lay on when it was last pushed or last given to a reader.
+/// Returns `None` where neither happened, where its branch was rewritten since, and where the
+/// reader's task names the same branch as the line `Base:`. `tasks` are the tasks of its
 /// checks.
 fn find_last_base_branch(
     git: &Git,
@@ -218,9 +219,10 @@ fn find_last_base_branch(
 }
 
 /// Says whether other work items come before `slug` in the merge order than in the events,
-/// or the same ones in another order.
+/// or the same ones in another order. The events have the order that held when a step last
+/// wrote it.
 fn has_order_below_changed(i: &WorkItemReportInput, slug: &Slug) -> bool {
-    // A work item without a plan has no place in the merge order yet.
+    // A work item without a plan goes last in the merge order, wherever the events have it.
     let list_before = |slugs: &mut dyn Iterator<Item = &Slug>| -> Vec<Slug> {
         slugs
             .take_while(|s| *s != slug)
@@ -242,7 +244,8 @@ struct RecordedOwners {
     /// too, or lies below and holds it. No record says on which of the two branches the head
     /// was made.
     possible_owner: Option<Slug>,
-    /// Whether each of these commits was made on the branch of the work item itself.
+    /// Whether the record says of each of these commits that it was made on the branch of the
+    /// work item itself. After a rebase of several commits it says so only of the last.
     are_all_own: bool,
 }
 
@@ -282,8 +285,8 @@ fn read_recorded_owners(
         if !is_head_unclear {
             continue;
         }
-        // A branch above this one holds its head too. So that it does counts only for one that
-        // the plans put below.
+        // Each branch above this one holds its head, which says nothing. A branch that the
+        // plans put below and that holds the head may be the one where it was made.
         let is_below = list_work_items_above(&i.stack.plan_headers, slug).contains(w.slug);
         let fork_point = find_fork_point(git, folder, &tip.reference, &w.head)?;
         if fork_point.as_ref() == Some(&w.head)
@@ -302,9 +305,9 @@ fn can_be_own_commit(
     w: &StartedWorkItem,
     commit: &CommitId,
 ) -> Result<bool, GitQueryError> {
-    // The branch of a work item without a commit can once have lain on a commit of `w`. git
-    // then names that commit as the one at which `w` left it, and the commits of `w` up to
-    // there would be left out.
+    // Another branch can once have pointed to a commit of `w`, as where it was started there
+    // and then moved away without a commit. Asked where `w` left that branch, git names this
+    // commit, and a rebase from it would leave out the commits of `w` up to there.
     if w.made_commits.contains(commit) {
         return Ok(true);
     }
@@ -356,9 +359,10 @@ fn find_old_base(
     //    item without a commit of its own it is the head.
     // 3. We call the answer a guess where git lost its record of a branch. We do the same
     //    where the answer rests on the line `Base:` alone and the order below the work item
-    //    changed, and where the record of the branches disagrees with the order. None of this
-    //    matters for a work item that was started from the unit's base, beside the others,
-    //    and whose commits were all made on its own branch.
+    //    changed, where the record of the branches disagrees with the order, and where the
+    //    commit that we found can be one of its own. None of this matters for a work item that
+    //    was started from the unit's base, beside the others, and whose commits were all made
+    //    on its own branch.
 
     // 1. find where it lay
     let folder = &i.main_worktree;
@@ -379,6 +383,8 @@ fn find_old_base(
     if let Some((commit, other)) = owners.last_of_other {
         is_other_expected = stack.merged_into_unit_base.contains(&other)
             || list_work_items_above(&stack.plan_headers, &other).contains(w.slug);
+        // The record says whose the head is, so the work item has no commit of its own, and no
+        // older part of the record matters.
         if commit == w.head {
             owners.possible_owner = None;
             point.is_guess = false;
@@ -420,8 +426,8 @@ fn find_shared_commits(
         let Some(tip) = find_branch_tip(git, folder, &header.branch)? else {
             continue;
         };
-        // A branch that has a head of `w` that was made there lies above `w`. It shares all
-        // commits of `w`, and none of them is its own.
+        // Where the head of `w` was made on its own branch, another branch that holds it was
+        // started from `w` or moved onto it. It then has all commits of `w` without owning one.
         let is_head_own = w.made_commits.contains(&w.head);
         if is_head_own && is_ancestor(git, folder, &w.head, &tip.commit)? {
             continue;
@@ -512,16 +518,17 @@ fn read_branch_status(
     // 1. We stop at a work item whose pull request is merged, whatever branch it was merged
     //    into. Its branch stays until the whole unit is merged, and after a squash it would
     //    look like one that has to move.
-    // 2. We stop at a work item without a branch, and where the unit's base lacks a merge
-    //    that the host names. Nobody has fetched since that merge.
-    // 3. We find where its own commits start, and compare that commit with the head of its
-    //    base branch. The branch can hold that head and also the commits of a work item
-    //    that it passed in the merge order, so the head alone does not show that the work
-    //    item lies there.
+    // 2. We stop at a work item without a branch. We also stop at one that goes onto the
+    //    unit's base while this base lacks a merge that the host names, because nobody has
+    //    fetched since that merge.
+    // 3. We find where its own commits start.
     // 4. We look which other work item has the commits after the start. Where one has, the
-    //    start is a guess after all. For a guess we also look what lies before it, and where
-    //    one of the commits is a merge, we name it. The session gets these facts in place of a
-    //    command.
+    //    start is a guess after all. For a guess we also look what lies before it.
+    // 5. We compare the start with the head of the base branch. The branch can hold that head
+    //    and also the commits of a work item that it passed in the merge order, so the head
+    //    alone does not show that the work item lies there.
+    // 6. Where a rebase has to move it, we hand out what may go wrong: what we saw of a guess,
+    //    and each merge among the commits. The session gets these facts in place of a command.
 
     // 1. stop at a merged one
     let (folder, s) = (&i.main_worktree, &i.stack);
@@ -578,6 +585,8 @@ fn read_branch_status(
             .map_err(WorkItemReportError::Git)?;
         dropped_commits = below.into_iter().map(|c| c.commit).collect();
     }
+
+    // 5. compare it with the head of the base branch
     if *start == base.commit {
         return Ok(BranchStatus::NoRebaseNeeded {
             commit_count,
@@ -586,6 +595,8 @@ fn read_branch_status(
             foreign_commits,
         });
     }
+
+    // 6. hand out what may go wrong in the rebase
     let moved =
         list_commits(git, folder, &started.head, start).map_err(WorkItemReportError::Git)?;
     let has_merge = moved.iter().any(|c| c.is_merge);
@@ -685,7 +696,7 @@ fn select_pull_request_checks(ci: &CiSettings, p: &PullRequest) -> PullRequestCh
         Some(provider @ (CiProvider::LocalCommands | CiProvider::Skill)) => {
             PullRequestChecks::OutsideHost(provider)
         }
-        // A named skill checks the pull request whatever `ci_provider` says.
+        // A named skill checks the pull request also where the provider is `none`.
         Some(CiProvider::None) if ci.has_check_service() => {
             PullRequestChecks::OutsideHost(CiProvider::Skill)
         }
@@ -696,7 +707,7 @@ fn select_pull_request_checks(ci: &CiSettings, p: &PullRequest) -> PullRequestCh
     }
 }
 
-/// How the pull request of a work item stands that is not merged.
+/// How the pull request of a work item stands. The entry of a merged work item leaves it out.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PullRequestReport {
     pub state: PullRequestState,

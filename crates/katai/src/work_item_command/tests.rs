@@ -1252,12 +1252,10 @@ const FETCH_ROWS: &[SceneRow] = &[
     },
 ];
 
-/// Returns the slug `text`.
 fn slug(text: &str) -> Slug {
     Slug::parse(text).unwrap()
 }
 
-/// Returns the name `text` of a branch.
 fn branch(text: &str) -> BranchName {
     BranchName::parse(text).unwrap()
 }

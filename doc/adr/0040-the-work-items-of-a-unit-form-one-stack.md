@@ -111,6 +111,13 @@ first katai, 17 of 25 pairs of such work items did.
   is known that finds them there.
 - **A single work item for a unit whose pull requests come from a fork.** Rejected by
   the same session: the owner could not cut the work small.
+- **The command of a guessed rebase, with a warning above it.** Rejected by the owner
+  (2027-01-02). A session may run a finished command without a check, and a wrong one can
+  drop a commit. In a simulation of 1,940 moves, with changes of the order and lost
+  records, 48 of the 416 guesses were wrong.
+- **No command at all, also where katai is sure.** The owner was offered it and did not
+  take it (2027-01-02). In the same simulation each of the other 1,524 moves got the
+  right command. In an earlier one a plain `git rebase` was right in 936 of 1,045 moves.
 
 ## Consequences
 
@@ -131,13 +138,21 @@ first katai, 17 of 25 pairs of such work items did.
 - After a change of the order, the line `Base:` names the branch on which a work item
   has to lie, and no longer the one on which it lies. Asked where a branch left its new
   base, git gives a wrong commit in two cases:
-  - For the work item that goes ahead, the commit is too old. A rebase from there
-    carries the commits of the passed one along.
+  - For the work item that goes ahead, git names a commit from before the first one of
+    the passed work item. A rebase from there carries the commits of that one along.
   - For the one that was passed, the commit can be its own head. A rebase from there
     drops all of its commits.
 
   `katai work-item list` therefore starts from the branch on which the work item lay
-  when it was last pushed or given to a reader. Where neither says it, or git has lost
-  its record of a branch, the list calls the commit a guess. It then names the commits
-  that the rebase would carry along or leave out. It cannot name one that its own work
-  item has since rewritten with other lines.
+  when it was last pushed, or given to a subagent that reads it. Where neither says it,
+  git has lost its record of a branch, or another work item has one of the commits too,
+  the list calls the commit a guess. It does not where the work item was started from the
+  unit's base and the record shows that all of its commits were made on its own branch.
+
+- **For a guess the list prints no command** (owner, 2027-01-02). It names the commits that
+  a rebase from there would move, carry along or leave out, and the session works out the
+  rebase. It also prints none where one of the commits is a merge, because a rebase leaves
+  out what was changed in the merge itself. Where another work item has rewritten a commit
+  with other lines, the list cannot say that the old one belongs to that work item.
+- Most guesses are right, so the session often works out what katai had already found. In
+  the simulation above this was so for 368 of the 416.
