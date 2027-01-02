@@ -594,7 +594,7 @@ const STACK_ROWS: &[SceneRow] = &[
 /// The rows on a push that fails.
 const PUSH_FAILURE_ROWS: &[SceneRow] = &[
     SceneRow {
-        name: "the plan is not approved",
+        name: "the plan is not approved, with and without a skill for pull requests",
         run: |s| {
             s.start_stack();
             s.set_status("a", WorkItemStatus::Draft);
@@ -602,14 +602,25 @@ const PUSH_FAILURE_ROWS: &[SceneRow] = &[
                 work_item: slug("a"),
                 status: Some(WorkItemStatus::Draft),
             };
-            match s.fail_command("s1", "a") {
-                PushWorkItemError::Refused(PushWorkItemRefusal::PlanNotApproved(e)) => {
-                    assert_eq!(e, expected);
+            for skill in ["none", "open-it"] {
+                s.set_setting(&format!("pull_request_skill: {skill}"));
+                match s.fail_command("s1", "a") {
+                    PushWorkItemError::Refused(PushWorkItemRefusal::PlanNotApproved(e)) => {
+                        assert_eq!(e, expected);
+                    }
+                    e => panic!("{e:?}"),
                 }
-                e => panic!("{e:?}"),
             }
+
             s.set_status("a", WorkItemStatus::Approved);
             let i = s.input_of("s1");
+            let before = s.read_all_that_push_changes();
+            let output = push_work_item(&i, CHECKS_OF_TESTS, &s.push_call("a"), |_| ()).unwrap();
+            let values = "the branch `low`, the base `main` and the title \"a title\".";
+            expect_in(&output.text, &["the skill `open-it`", values]);
+            assert_eq!(s.read_all_that_push_changes(), before);
+
+            s.set_setting("pull_request_skill: none");
             let output = push_work_item(&i, CHECKS_OF_TESTS, &s.push_call("a"), |_| ()).unwrap();
             let line = format!("Pushed `low` at {}.", s.head_of("low").abbreviated());
             expect_in(&output.text, &[&line]);

@@ -29,7 +29,7 @@ use crate::plan_header::PlanHeader;
 use crate::programs::{Gh, Git, GitQueryError, ProgramExecutionError, escape_control_characters};
 use crate::repository_state::{BranchName, PullRequestState};
 use crate::slug::Slug;
-use crate::stage_settings::{FreeText, PULL_REQUEST_BODY_FORMAT};
+use crate::stage_settings::{FreeText, PULL_REQUEST_BODY_FORMAT, PULL_REQUEST_SKILL, SkillName};
 use crate::typed_key::TextSerializable as _;
 use crate::work_item_report::{
     BranchStatus, WorkItemReportInput, find_dropped_commits, find_other_work_item_commits,
@@ -674,6 +674,36 @@ fn format_branch_outcome(
     std::iter::once(first).chain(conflict).collect()
 }
 
+/// Returns what the pull request of the plan `h` gets: its branch, its base `base`, its title,
+/// and the file with its text where `body_file` names one.
+fn format_pull_request_values(
+    h: &PlanHeader,
+    base: &BranchName,
+    body_file: Option<&Path>,
+) -> String {
+    let (branch, title) = (&h.branch, h.pr_title.to_text());
+    let end = body_file.map_or_else(
+        || format!(" and the title \"{title}\""),
+        |f| format!(", the title \"{title}\" and the text in {}", f.display()),
+    );
+    format!("the branch `{branch}`, the base `{base}`{end}")
+}
+
+/// Returns what a session needs where the skill `skill` takes the steps on pull requests. It
+/// names the same values as `format_session_request`.
+fn format_skill_handover(
+    skill: SkillName,
+    h: &PlanHeader,
+    base: &BranchName,
+    body_file: Option<&Path>,
+) -> String {
+    let values = format_pull_request_values(h, base, body_file);
+    escape_control_characters(&format!(
+        "katai pushed nothing, because the skill `{}` takes the steps on pull requests. Load it, and let it push the branch and open a draft, or change the open one: {values}.",
+        Some(skill).to_text()
+    ))
+}
+
 /// Returns the text that asks the session to open the pull request of the plan `h`, or to
 /// change the open one, because katai cannot for `reason`. `base` is its base, and `body_file`
 /// has its text.
@@ -692,13 +722,9 @@ fn format_session_request(
             let base = choose_pull_request_base(i, lower);
             format!(" First see that the pull request of `{slug}` goes into `{base}`.")
         });
-    let (branch, title) = (&h.branch, h.pr_title.to_text());
-    let end = body_file.map_or_else(
-        || format!(" and the title \"{title}\""),
-        |f| format!(", the title \"{title}\" and the text in {}", f.display()),
-    );
+    let values = format_pull_request_values(h, base, body_file);
     escape_control_characters(&format!(
-        "katai cannot reach the pull request: {reason}.{} Open it as a draft, or change the open one: the branch `{branch}`, the base `{base}`{end}. Ask no reviewer.",
+        "katai cannot reach the pull request: {reason}.{} Open it as a draft, or change the open one: {values}. Ask no reviewer.",
         lower.unwrap_or_default()
     ))
 }
@@ -790,7 +816,8 @@ fn format_missing_text(a: &PullRequestAction, format: &FreeText) -> Option<Strin
 }
 
 /// Runs `katai work-item push`: pushes the branch of a work item, and opens its draft pull
-/// request or changes the open one. `definitions` are the checks that katai has. `report_line`
+/// request or changes the open one. Where a skill takes the steps on pull requests it pushes
+/// nothing, and the output says what the skill needs. `definitions` are the checks that katai has. `report_line`
 /// gets a line before each wait for git, because git can wait for the owner, one before `gh`
 /// changes something on the host, and one on the commits that are gone since the last push.
 pub fn push_work_item(
@@ -810,9 +837,18 @@ pub fn push_work_item(
         find_work_item_and_plan(&input, c.work_unit_number, &c.work_item).map_err(wrap_other)?;
     check_plan_approved(&w)
         .map_err(|e| PushWorkItemError::Refused(PushWorkItemRefusal::PlanNotApproved(e)))?;
+    let (base, body_file) = (choose_pull_request_base(&input, &h), c.body_file.as_deref());
+    // This comes after the check of the approval, because the skill would otherwise push a plan
+    // that is not approved.
+    if let Some(skill) = cx.settings.resolve(&PULL_REQUEST_SKILL).cloned().flatten() {
+        return Ok(PushWorkItemOutput {
+            text: format_skill_handover(skill, &h, &base, body_file),
+            warnings: Vec::new(),
+            pull_request_error: None,
+        });
+    }
     let outcome = check_and_push_branch(&cx, i.folder, &input, (&w, &h), c, &report_line)?;
-    let (action, body_file) = (&outcome.pull_request, c.body_file.as_deref());
-    let base = choose_pull_request_base(&input, &h);
+    let action = &outcome.pull_request;
     let mut lines = format_branch_outcome(&outcome, &h.branch, &base);
     let applied = apply_pull_request_action(&cx, &input, &h, action, body_file, report_line);
     let pull_request_error = applied

@@ -361,7 +361,8 @@ enum WorkItemCommand {
     /// gives the pull request its new base where the merge order changed, and a call that
     /// finds nothing to do changes nothing. It prints the commit that is on `origin` and the
     /// URL of the pull request, and it asks no reviewer. Where katai cannot reach the pull
-    /// request, the output says what to open or to change.
+    /// request, the output says what to open or to change. Where the setting
+    /// `pull_request_skill` names a skill, it pushes nothing and prints what that skill needs.
     ///
     /// It says on standard error before it waits for git, because git may wait for the
     /// owner's key. There it also names each commit that the last push had and the branch no
