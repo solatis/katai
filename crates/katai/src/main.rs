@@ -364,8 +364,9 @@ enum WorkItemCommand {
     /// of git is not finished in its worktree, and where somebody else pushed a commit that
     /// the branch never had. It also pushes nothing where the work item below has to be
     /// pushed first, and where the pull request would show commits of another work item or
-    /// none at all. It runs for the session that holds the unit, and for the subagents of
-    /// that session.
+    /// none at all. Where it is not sure whose a commit is, it names the commit and pushes
+    /// only with `--confirm`. It runs for the session that holds the unit, and for the
+    /// subagents of that session.
     Push {
         /// The number of the unit that the work item is in.
         #[arg(long)]
@@ -373,6 +374,11 @@ enum WorkItemCommand {
         /// The slug of the work item, as `katai work-unit list` prints it.
         #[arg(value_parser = parse_slug)]
         work_item: Slug,
+        /// Says that you looked at each commit that a refused call named as maybe of another
+        /// work item, and that all of them are of this one. Every other refusal stays, and
+        /// where no such commit is there the option changes nothing.
+        #[arg(long)]
+        confirm: bool,
     },
     /// Corrects a wrong status of a work item, and prints each state that it
     /// changed. A session runs it only where the owner said so in words, and never
@@ -1386,10 +1392,12 @@ fn main() -> ExitCode {
         Command::WorkItem(WorkItemCommand::Push {
             work_unit,
             work_item,
+            confirm,
         }) => {
             let call = PushWorkItemCall {
                 work_unit_number: work_unit,
                 work_item,
+                are_commits_confirmed: confirm,
             };
             push_and_print_work_item(o, &call).map(succeeded)
         }

@@ -26,10 +26,10 @@ use crate::event::{WorkItem, WorkItemStatus, is_plan_approved};
 use crate::files::{FileError, read_modification_time};
 use crate::git_queries::{
     CommitPatch, OperationInProgress, Worktree, compose_fetch_arguments, count_commits,
-    find_fork_point, find_origin_branch_commit, has_commit, is_ancestor, list_commit_patches,
-    list_commits, list_commits_made_on_branch, list_rebased_commits, origin_branch_reference,
-    read_commit_time, read_worktree_status, select_unmatched_commits, select_worktree_of_branch,
-    shorten_reference,
+    find_fork_point, find_origin_branch_commit, has_commit, is_ancestor,
+    list_author_dates_and_emails, list_commit_patches, list_commits, list_commits_made_on_branch,
+    list_rebased_commits, origin_branch_reference, read_commit_time, read_worktree_status,
+    select_unmatched_commits, select_worktree_of_branch, shorten_reference,
 };
 use crate::merge_order::MergeOrder;
 use crate::plan_header::PlanHeader;
@@ -427,6 +427,15 @@ fn find_last_branch_point(
     }))
 }
 
+/// Returns the commit whose history is left out where the commits of the work item `slug` are
+/// listed to compare them with those of another one, or `None` where nothing is left out.
+fn find_end_of_base<'a>(s: &'a WorkItemStack, slug: &Slug) -> Option<&'a CommitId> {
+    // After a merge by fast-forward the unit's base holds the commits of this one, and the
+    // other one can still have a copy from before a rebase.
+    let is_merged = s.merged_into_unit_base.contains(slug);
+    (!is_merged).then_some(&s.unit_base_branch.commit)
+}
+
 /// Finds which of `counted`, commits that count as those of `w`, another work item has too,
 /// and returns each with the first such one. `rebased_commits` has the commits that stay those
 /// of `w` where only a work item above it has them too, because that one can hold an old copy.
@@ -450,11 +459,7 @@ fn find_shared_commits(
         if is_head_own && is_ancestor(git, folder, &w.head, &tip.commit)? {
             continue;
         }
-        // After a merge by fast-forward the unit's base holds the commits of the other one,
-        // and this one can still have a copy from before a rebase.
-        let unit_base = &s.unit_base_branch.commit;
-        let is_merged = s.merged_into_unit_base.contains(slug);
-        let without = (!is_merged).then_some(unit_base);
+        let without = find_end_of_base(s, slug);
         let theirs = list_commit_patches(git, folder, &tip.commit, without.as_slice())?;
         let unmatched = select_unmatched_commits(counted, &theirs);
         for c in counted.iter().filter(|c| !unmatched.contains(&c.commit)) {
@@ -504,16 +509,79 @@ fn find_foreign_commits(
     find_shared_commits(git, i, w, &counted, &rebased)
 }
 
+/// Commits with what tells whether another commit is an edited copy of one of them. Merges and
+/// commits that change nothing are not among them.
+struct ComparableCommits {
+    patches: Vec<CommitPatch>,
+    /// What `list_author_dates_and_emails` returned for these commits and maybe for more.
+    authors: Vec<(CommitId, String)>,
+}
+
+/// Reads the commits that `to` has in its history and none of `without` has.
+fn read_comparable_commits(
+    git: &Git,
+    folder: &Path,
+    to: &CommitId,
+    without: &[&CommitId],
+) -> Result<ComparableCommits, GitQueryError> {
+    Ok(ComparableCommits {
+        patches: list_commit_patches(git, folder, to, without)?,
+        authors: list_author_dates_and_emails(git, folder, to, without)?,
+    })
+}
+
+/// Returns those of `commits` that have no copy in `others`. A copy has the same changed lines,
+/// or else the same author at the same time, and is the copy of one commit at most.
+fn select_commits_without_copy(
+    commits: &ComparableCommits,
+    others: &ComparableCommits,
+) -> Vec<CommitId> {
+    // The commits with the same changed lines are left out on both sides, so that one commit
+    // does not stand for two.
+    let mut left = select_unmatched_commits(&commits.patches, &others.patches);
+    let free = select_unmatched_commits(&others.patches, &commits.patches);
+    let author_of = |list: &[(CommitId, String)], commit: &CommitId| {
+        list.iter()
+            .find(|(c, _)| c == commit)
+            .map(|(_, author)| author.clone())
+    };
+    let mut free_authors: Vec<String> = free
+        .iter()
+        .filter_map(|c| author_of(&others.authors, c))
+        .collect();
+    left.retain(|commit| {
+        let author = author_of(&commits.authors, commit);
+        let partner = free_authors.iter().position(|a| Some(a) == author.as_ref());
+        if let Some(partner) = partner {
+            free_authors.remove(partner);
+        }
+        partner.is_none()
+    });
+    left
+}
+
+/// The commits that a pull request would show although they are, or may be, of a work item that
+/// is not below its own. Each list has the oldest commit first.
+#[derive(Debug, PartialEq, Eq)]
+pub struct OtherWorkItemCommits {
+    /// git's record says that they were made on the branch of the other one, or they are the
+    /// head of that branch.
+    pub certain: Vec<(CommitId, Slug)>,
+    /// The other one has a commit with the same changed lines, or with the same author at the
+    /// same time, or one of its rebases made the commit.
+    pub possible: Vec<(CommitId, Slug)>,
+}
+
 /// Finds the commits of work items that are not below `slug` among those that its pull request
-/// would show, and returns each with its work item, the oldest first. The pull request shows
-/// what `head`, the head of `slug`, has and `base`, the head of its base branch, has not.
+/// would show. The pull request shows what `head`, the head of `slug`, has and `base`, the head
+/// of its base branch, has not.
 pub fn find_other_work_item_commits(
     git: &Git,
     i: &WorkItemReportInput,
     slug: &Slug,
     head: &CommitId,
     base: &CommitId,
-) -> Result<Vec<(CommitId, Slug)>, GitQueryError> {
+) -> Result<OtherWorkItemCommits, GitQueryError> {
     // We look at the commits that the pull request would show, and ask for each other work item
     // whether one of them is its own.
     //
@@ -523,8 +591,14 @@ pub fn find_other_work_item_commits(
     // 2. We pass over each work item below that is not merged, because its commits may be there.
     //    One that is merged counts. After a squash the branch can still have its old commits,
     //    and the pull request would show them again.
-    // 3. We ask git's record of the other branch, and whether its head is there. An earlier
-    //    version of a commit is in the record too.
+    // 3. We ask git's record of the other branch, and whether its head is there. Both are
+    //    certain. An earlier version of a commit is in the record too.
+    // 4. We compare the rest with the commits that the other one has now, and with those that
+    //    its rebases made. This is no proof, because two commits can look alike and a rebase
+    //    can carry a commit of another work item along. A work item above starts with the
+    //    commits of this one. So we pass over it where it holds the head of this one, and also
+    //    over the commits that a rebase of this one made, of which the one above can have an
+    //    old copy.
 
     // 1. list what the pull request would show
     let (folder, s) = (&i.main_worktree, &i.stack);
@@ -538,7 +612,10 @@ pub fn find_other_work_item_commits(
         shown.retain(|c| !made.contains(c));
         rebased = list_rebased_commits(git, folder, &own.reference)?;
     }
-    let mut owners: BTreeMap<&str, &Slug> = BTreeMap::new();
+    let compared = read_comparable_commits(git, folder, head, &[base])?;
+    let above = list_work_items_above(&s.plan_headers, slug);
+    let mut certain: BTreeMap<&str, &Slug> = BTreeMap::new();
+    let mut possible: BTreeMap<&str, &Slug> = BTreeMap::new();
     for (other, header) in s.plan_headers.iter().filter(|(other, _)| *other != slug) {
         // 2. pass over the ones below
         let is_below = list_work_items_above(&s.plan_headers, other).contains(slug);
@@ -557,13 +634,39 @@ pub fn find_other_work_item_commits(
             .iter()
             .filter(|c| recorded.contains(c) && !is_start(c))
         {
-            owners.entry(c.as_str()).or_insert(other);
+            certain.entry(c.as_str()).or_insert(other);
+        }
+        // 4. compare the rest
+        let is_above = above.contains(other);
+        if is_above && is_ancestor(git, folder, head, &tip.commit)? {
+            continue;
+        }
+        let without = find_end_of_base(s, other);
+        let theirs = read_comparable_commits(git, folder, &tip.commit, without.as_slice())?;
+        let without_copy = select_commits_without_copy(&compared, &theirs);
+        let rebased_by_other = list_rebased_commits(git, folder, &tip.reference)?;
+        let is_alike = |c: &CommitId| {
+            let has_copy =
+                compared.patches.iter().any(|p| p.commit == *c) && !without_copy.contains(c);
+            has_copy || rebased_by_other.contains(c)
+        };
+        for c in &shown {
+            if is_alike(c) && !(is_above && rebased.contains(c)) {
+                possible.entry(c.as_str()).or_insert(other);
+            }
         }
     }
-    Ok(shown
-        .iter()
-        .filter_map(|c| Some((c.clone(), (*owners.get(c.as_str())?).clone())))
-        .collect())
+    possible.retain(|c, _| !certain.contains_key(c));
+    let list_in_order = |owners: &BTreeMap<&str, &Slug>| {
+        shown
+            .iter()
+            .filter_map(|c| Some((c.clone(), (*owners.get(c.as_str())?).clone())))
+            .collect()
+    };
+    Ok(OtherWorkItemCommits {
+        certain: list_in_order(&certain),
+        possible: list_in_order(&possible),
+    })
 }
 
 /// Says whether the clone lacks a merge into the unit's base that the host names.

@@ -1037,6 +1037,40 @@ pub fn select_unmatched_commits(commits: &[CommitPatch], others: &[CommitPatch])
     unmatched
 }
 
+/// Lists the commits that `to` has in its history and none of `without` has, each with the time
+/// and the address of its author as one text. git keeps both when a commit is amended, rebased
+/// or picked.
+pub fn list_author_dates_and_emails(
+    git: &Git,
+    folder: &Path,
+    to: &CommitId,
+    without: &[&CommitId],
+) -> Result<Vec<(CommitId, String)>, GitQueryError> {
+    let excluded: Vec<String> = without.iter().map(|c| format!("^{}", c.as_str())).collect();
+    let arguments: Vec<&str> = [
+        "log",
+        "--format=%H %at %ae",
+        "--no-show-signature",
+        to.as_str(),
+    ]
+    .into_iter()
+    .chain(excluded.iter().map(String::as_str))
+    .collect();
+    // The address of an author can have any encoding.
+    let bytes = git.run(folder, &arguments).map_err(GitQueryError::Git)?;
+    String::from_utf8_lossy(&bytes)
+        .lines()
+        .map(|line| {
+            let (id, author) = line
+                .split_once(' ')
+                .ok_or_else(|| GitQueryError::unexpected_output(folder, &arguments, line))?;
+            let commit = CommitId::try_from(id.to_owned())
+                .map_err(|e| GitQueryError::unexpected_output(folder, &arguments, &e.text))?;
+            Ok((commit, author.to_owned()))
+        })
+        .collect()
+}
+
 /// An action of git in a worktree that stopped and waits to be finished or
 /// taken back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

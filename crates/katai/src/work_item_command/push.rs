@@ -75,6 +75,10 @@ pub enum PushWorkItemRefusal {
     OtherWorkItemInBranch {
         other: Slug,
     },
+    /// The pull request would show `commits`, and each may be of the work item beside it.
+    PossibleOtherWorkItemCommits {
+        commits: Vec<(CommitId, Slug)>,
+    },
     /// The branch has no commit that `base`, the base of its pull request, has not.
     NoOwnCommits {
         branch: BranchName,
@@ -119,6 +123,16 @@ impl fmt::Display for PushWorkItemRefusal {
             Self::OtherWorkItemInBranch { other } => format!(
                 "the pull request would show commits of `{other}`, which the branch still holds. `katai work-item list` says where the branch has to lie"
             ),
+            Self::PossibleOtherWorkItemCommits { commits } => {
+                let commits: Vec<String> = commits
+                    .iter()
+                    .map(|(c, other)| format!("{} can be of `{other}`", c.abbreviated()))
+                    .collect();
+                format!(
+                    "the pull request would show commits that may be of another work item: {}. Look at each. If all are of the one that you push, run the command again with `--confirm`",
+                    commits.join(", ")
+                )
+            }
             Self::NoOwnCommits { branch, base } => format!(
                 "`{branch}` has no commit that `{base}` lacks. A host opens no pull request for it, and GitHub closes an open one"
             ),
@@ -328,14 +342,17 @@ fn check_lower_work_item(
 }
 
 /// Refuses the push where the pull request of the work item `slug` with the plan `h` would show
-/// commits of another work item, or none at all. `head` is the head of its branch. The caller
-/// has checked the work item below.
+/// commits of another work item, or none at all. `head` is the head of its branch.
+/// `are_commits_confirmed` says that somebody looked at the commits that an earlier call named,
+/// and that they are all of this work item. The caller of this function has checked the work
+/// item below.
 fn check_shown_commits(
     git: &Git,
     i: &WorkItemReportInput,
     slug: &Slug,
     h: &PlanHeader,
     head: &CommitId,
+    are_commits_confirmed: bool,
 ) -> Result<(), PushWorkItemError> {
     let folder = &i.main_worktree;
     let base = choose_pull_request_base(i, h);
@@ -346,9 +363,16 @@ fn check_shown_commits(
         .unwrap_or_else(|| i.stack.unit_base_branch.commit.clone());
     let others =
         find_other_work_item_commits(git, i, slug, head, &base_commit).map_err(wrap_other)?;
-    if let Some((_, other)) = others.into_iter().next() {
+    // git's record is a proof, so the word of the caller does not count here.
+    if let Some((_, other)) = others.certain.into_iter().next() {
         return Err(PushWorkItemError::Refused(
             PushWorkItemRefusal::OtherWorkItemInBranch { other },
+        ));
+    }
+    if !others.possible.is_empty() && !are_commits_confirmed {
+        let commits = others.possible;
+        return Err(PushWorkItemError::Refused(
+            PushWorkItemRefusal::PossibleOtherWorkItemCommits { commits },
         ));
     }
     if is_ancestor(git, folder, head, &base_commit).map_err(wrap_other)? {
@@ -391,6 +415,9 @@ fn push_branch(git: &Git, folder: &Path, branch: &BranchName) -> Result<(), Push
 pub struct PushWorkItemCall {
     pub work_unit_number: u32,
     pub work_item: Slug,
+    /// The caller looked at the commits that an earlier call named, and they are all of this
+    /// work item.
+    pub are_commits_confirmed: bool,
 }
 
 /// What happened to the branch.
@@ -474,7 +501,7 @@ fn check_and_push_branch(
     if !is_origin_fork(input) {
         check_lower_work_item(git, input, h, &head)?;
     }
-    check_shown_commits(git, input, &w.slug, h, &head)?;
+    check_shown_commits(git, input, &w.slug, h, &head, c.are_commits_confirmed)?;
 
     // 4. push and report
     let was_pushed = pushed.as_ref() != Some(&head);

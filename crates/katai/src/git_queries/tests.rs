@@ -5,6 +5,7 @@ use super::*;
 use crate::repository_location::tests::{make_repository, run_git};
 use proptest::prelude::*;
 use std::fs;
+use std::sync::atomic::{AtomicI64, Ordering};
 use tempfile::TempDir;
 
 /// How many repositories the test makes. Each takes about ten runs of git, so
@@ -34,10 +35,16 @@ fn drawn_file_actions() -> impl Strategy<Value = Vec<(FileAction, bool)>> {
     prop::collection::vec((action, any::<bool>()), 0..6)
 }
 
-/// Commits every file of `repository` and returns the commit.
+/// The time at which the author of the next commit of `commit_all` made it, in seconds.
+static NEXT_AUTHOR_TIME: AtomicI64 = AtomicI64::new(1_700_000_000);
+
+/// Commits every file of `repository` and returns the commit. Each commit has a time of its
+/// own, because katai takes two commits of one author and one second for versions of one.
 pub(crate) fn commit_all(git: &Git, repository: &Path) -> CommitId {
     run_git(git, repository, &["add", "--all"]);
-    let arguments = ["commit", "-q", "--allow-empty", "-m", "files"];
+    let time = NEXT_AUTHOR_TIME.fetch_add(1, Ordering::Relaxed);
+    let date = format!("--date={time} +0000");
+    let arguments = ["commit", "-q", "--allow-empty", &date, "-m", "files"];
     run_git(git, repository, &arguments);
     find_commit(git, repository, "HEAD").unwrap().unwrap()
 }

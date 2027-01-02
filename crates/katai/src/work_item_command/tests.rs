@@ -176,7 +176,7 @@ impl Scene {
 
     /// Puts the two commits of `low` on a new commit of `main`, and then removes git's record
     /// of where each branch was.
-    fn rebase_low_and_lose_record(&self) {
+    pub(super) fn rebase_low_and_lose_record(&self) {
         self.push_to_main("other.rs", "low");
         self.git_in_worktree(&["rebase", "-q", "origin/main"]);
         self.git_in_worktree(&["switch", "-q", "up"]);

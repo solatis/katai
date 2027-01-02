@@ -45,6 +45,7 @@ impl Scene {
         PushWorkItemCall {
             work_unit_number: self.unit.number,
             work_item: Slug::parse(slug).unwrap(),
+            are_commits_confirmed: false,
         }
     }
 
@@ -258,6 +259,15 @@ fn push_after_swap(s: &Scene) {
     let host = HostAnswer::PullRequests(&host);
     let refusal = PushWorkItemRefusal::OtherWorkItemInBranch { other: slug("a") };
     s.expect_push_refusal("b", &host, &refusal);
+    let confirmed = PushWorkItemCall {
+        are_commits_confirmed: true,
+        ..s.push_call("b")
+    };
+    let e = s.fail_push(&confirmed, &host);
+    assert!(
+        matches!(&e, PushWorkItemError::Refused(r) if *r == refusal),
+        "{e:?}"
+    );
     let refusal = PushWorkItemRefusal::LowerPullRequestHasOldBase {
         lower: slug("b"),
         base: branch("main"),
@@ -283,6 +293,34 @@ const STACK_ROWS: &[SceneRow] = &[
     SceneRow {
         name: "the order changed, and each work item is pushed before and after it moves",
         run: push_after_swap,
+    },
+    SceneRow {
+        name: "the order changed, the passed one was rebased, and git lost its record",
+        run: |s| {
+            let [first, second] = s.start_stack();
+            s.rebase_low_and_lose_record();
+            s.swap_order();
+            let refusal = PushWorkItemRefusal::PossibleOtherWorkItemCommits {
+                commits: vec![(first, slug("a")), (second, slug("a"))],
+            };
+            s.expect_push_refusal("b", &NO_PULL_REQUEST, &refusal);
+            let confirmed = PushWorkItemCall {
+                are_commits_confirmed: true,
+                ..s.push_call("b")
+            };
+            s.push_as_called(&confirmed, &NO_PULL_REQUEST, |_| ())
+                .unwrap();
+            assert_eq!(s.find_remote_commit("up"), Some(s.head_of("up")));
+        },
+    },
+    SceneRow {
+        name: "the work item was rebased, and the one above has old copies of its commits",
+        run: |s| {
+            s.start_stack();
+            s.push_to_main("other.rs", "low");
+            s.git_in_worktree(&["rebase", "-q", "origin/main"]);
+            s.push("a", &NO_PULL_REQUEST);
+        },
     },
     SceneRow {
         name: "the one below was merged by squash, and the branch still has its commits",
