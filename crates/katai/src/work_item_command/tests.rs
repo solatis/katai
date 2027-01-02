@@ -1,4 +1,4 @@
-//! The tests of the commands of `katai work-item` that work on git. Each runs on a scratch
+//! The tests of `katai work-item list` and `katai work-item start`. Each runs on a scratch
 //! repository of the real `git`, against a real server.
 
 use super::*;

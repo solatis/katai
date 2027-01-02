@@ -178,7 +178,7 @@ enum Command {
     /// Reads units and corrects their statuses.
     #[command(subcommand)]
     WorkUnit(WorkUnitCommand),
-    /// Lists the work items of a unit, starts one, and corrects their statuses.
+    /// Lists the work items of a unit, starts one, pushes one, and corrects their statuses.
     #[command(subcommand)]
     WorkItem(WorkItemCommand),
     /// Prepares the checks of a plan or of a change for the subagents that make them,
@@ -366,9 +366,10 @@ enum WorkItemCommand {
     /// `pull_request_skill` names a skill, it pushes nothing and prints what that skill needs.
     ///
     /// Before git starts, a line on standard error says so, because git may wait for the
-    /// owner's key. There the command also names each commit that the last push had and the branch no
-    /// longer has, and pushes all the same. It leaves out edited commits, merges, commits that
-    /// change nothing, and commits that another work item has, other than one above.
+    /// owner's key. There the command also names each commit that the last push had and the
+    /// branch no longer has, and pushes all the same. It leaves out edited commits, merges,
+    /// commits that change nothing, and commits that another work item has, other than one
+    /// above.
     ///
     /// It pushes nothing where the plan is not approved, where its line `Base:` names neither
     /// the unit's base nor the branch of a work item, where the work item is merged or its

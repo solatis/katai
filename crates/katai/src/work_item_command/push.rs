@@ -595,8 +595,8 @@ fn check_and_push_branch(
     // 4. We compare the branch with what was pushed before, and name the commits that are gone
     //    at once. The push moves `origin/<branch>`, so a second call after a lost output would
     //    find nothing.
-    // 5. We push where the branch of the remote is not at the head, and report it to the server. The push went
-    //    through by then, so a failed report is a warning.
+    // 5. We push where the branch of the remote is not at the head, and report it to the server.
+    //    The push went through by then, so a failed report is a warning.
     // 6. We say what has to happen to the pull request. It gets a new base only after the push.
     //    With the new base first, and where the push then fails, the pull request of a work item
     //    that moved down would show the commits of the one that is now above it.
@@ -671,7 +671,7 @@ fn check_and_push_branch(
         push_commit(git, folder, branch, &head)?;
         let activity = WorkItemActivity::Pushed {
             commit: head.clone(),
-            // No count says that no check was prepared, and a count of 0 that none found
+            // No count means that no check was prepared. A count of 0 means that no check found
             // anything.
             findings: (!tasks.is_empty()).then(|| count_findings(tasks)),
         };
@@ -902,7 +902,9 @@ fn format_missing_text(a: &PullRequestAction, format: &FreeText) -> Option<Strin
 /// nothing, and the output says what the skill needs. `definitions` are the checks that katai
 /// has. `report_line` gets a line before each wait for git, because git can need the owner's
 /// key. It also gets a line before `gh` opens or changes a pull request, and a line that names
-/// the commits that are gone since the last push.
+/// the commits that are gone since the last push. Fails with `Refused` where nothing may be
+/// pushed. A fetch or a push that fails is an error too. A failure on the pull request is none,
+/// and `pull_request_error` of the output has it.
 pub fn push_work_item(
     i: &CommandInput,
     definitions: &'static [CheckDefinition],
@@ -923,9 +925,10 @@ pub fn push_work_item(
     let (base, body_file) = (choose_pull_request_base(&input, &h), c.body_file.as_deref());
     // This comes after the check of the approval, because the skill would otherwise push a plan
     // that is not approved. A setting that says `none` counts like a missing one, and katai
-    // pushes itself. The checks that need a fetch are not made here, because the skill fetches
-    // and pushes at a later moment.
+    // pushes itself.
     if let Some(skill) = cx.settings.resolve(&PULL_REQUEST_SKILL).cloned().flatten() {
+        // The checks that need a fetch are not made here, because the skill fetches and pushes
+        // at a later moment.
         check_local_state(&cx.git, &input, &w.slug, &h, body_file)?;
         return Ok(PushWorkItemOutput {
             text: format_skill_handover(skill, &h, &base, body_file),

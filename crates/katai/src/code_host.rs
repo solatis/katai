@@ -393,12 +393,12 @@ pub struct NewPullRequest<'a> {
 /// A pull request that was opened.
 pub struct OpenedPullRequest {
     pub url: String,
-    /// `false` where the host has no drafts, as GitHub has none for a private repository on some
-    /// of its plans.
+    /// `false` where the host refused a draft with the words of `DRAFTS_NOT_SUPPORTED`.
     pub is_draft: bool,
 }
 
-/// What a host without drafts answers to a draft, in lower case.
+/// The words in the answer to a draft by which katai knows a host without drafts, in lower case.
+/// No such host was at hand, so no run has shown these words (ADR-42).
 const DRAFTS_NOT_SUPPORTED: &str = "draft pull requests are not supported";
 
 /// Opens a draft pull request. On a host without drafts it opens an ordinary one. It asks no

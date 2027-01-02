@@ -1,5 +1,5 @@
-//! The tests of the rebases that `katai work-item list` prints, on scratch repositories that
-//! the real `git` makes. What the list says in each state of a work item is tested through the
+//! The tests of the rebases that `katai work-item list` prints and of the commits that are gone
+//! since the last push, on scratch repositories that the real `git` makes. What the list says in each state of a work item is tested through the
 //! command, in `src/work_item_command/tests.rs`.
 
 use super::*;

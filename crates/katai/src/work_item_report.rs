@@ -3,6 +3,9 @@
 //! and the owner's review. It is read at each call from git, the plans, the disk, the code
 //! host and the server and never stored, so it cannot be out of date after a session ended in
 //! the middle of its work.
+//!
+//! The file also finds two kinds of commits for `katai work-item push`: those that are gone since
+//! the last push, and those of other work items that a pull request would show.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -565,8 +568,8 @@ pub struct OtherWorkItemCommits {
 }
 
 /// Finds the commits of other work items, those that are not below `slug` or are merged, among
-/// the commits that its pull request would show. The pull request shows what `head`, the head of `slug`, has and `base`, the head
-/// of its base branch, has not.
+/// the commits that its pull request would show. The pull request shows what `head`, the head of
+/// `slug`, has and `base`, the head of its base branch, has not.
 pub fn find_other_work_item_commits(
     git: &Git,
     i: &WorkItemReportInput,
@@ -590,10 +593,9 @@ pub fn find_other_work_item_commits(
     //    and with those that its rebases made. This is no proof. Two commits can look alike, a
     //    rebase can carry a commit of another work item along, and a work item without a commit
     //    of its own has the commit that it was started from as its head. A work item above
-    //    starts with the
-    //    commits of this one. So we pass over it where it holds the head of this one, and also
-    //    over the commits that a rebase of this one made, of which the one above can have an
-    //    old copy.
+    //    starts with the commits of this one. So we pass over it where it holds the head of this
+    //    one, and also over the commits that a rebase of this one made, of which the one above
+    //    can have an old copy.
 
     // 1. list what the pull request would show
     let (folder, s) = (&i.main_worktree, &i.stack);
@@ -677,7 +679,8 @@ fn find_earlier_commits(
 ) -> Option<EarlierCommits> {
     if let Some(pushed) = pushed {
         // The base of the pull request changes only after a push, so it names where the work
-        // item lay when `pushed` was pushed. This holds in every state of the pull request.
+        // item lay when `pushed` was pushed, in every state of the pull request. Where that
+        // change failed, it names where the work item lay before.
         let base_branch = i.pull_requests.get(slug).map(|p| p.base_branch.clone());
         return Some(EarlierCommits {
             head: pushed.clone(),
