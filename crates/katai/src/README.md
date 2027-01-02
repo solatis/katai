@@ -140,9 +140,9 @@ sentence of the rule the code departs from.
   each failure (owner, 2026-12-23).
 - **`code_host.rs` tells a host without drafts by the host's message**, which
   `open_pull_request` looks for in the error output of `gh`. This departs from
-  the same rule, because `gh` exits with 1 for each failure. A pull request that
-  is opened as an ordinary one after another failure would be one that nobody
-  asked for (owner, 2027-01-02).
+  the same rule, because `gh` exits with 1 for each failure. If katai opened an
+  ordinary pull request after every failure, it would also open one where the host
+  has drafts, and nobody asked for that (owner, 2027-01-02).
 - **The behaviors below have no test, and none is added for them**, also
   where a check of a stage reports that one has none:
   - No two texts of the step engine are equal. No test compares the text of
