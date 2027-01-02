@@ -421,7 +421,7 @@ fn prepare_files(
 
 /// What a run does to one settings file of an agent.
 #[derive(Debug)]
-enum SettingsChange {
+enum AgentSettingsChange {
     /// katai needs these settings, and the file does not have them.
     Add(Vec<RequiredAgentSetting>),
     /// katai wrote these settings, and the file still has them.
@@ -433,7 +433,7 @@ enum SettingsChange {
 struct PreparedSettings {
     /// The path of the file in the form that the manifest has.
     file: String,
-    change: SettingsChange,
+    change: AgentSettingsChange,
 }
 
 /// Returns the settings of `settings` for which `is_selected` returns true.
@@ -477,7 +477,7 @@ fn prepare_added_settings(
     })?;
     Ok(PreparedSettings {
         file: canonicalize_parent(file).map_err(InstallError::File)?,
-        change: SettingsChange::Add(missing),
+        change: AgentSettingsChange::Add(missing),
     })
 }
 
@@ -497,7 +497,7 @@ fn prepare_reverted_settings(
             })?;
             Ok(PreparedSettings {
                 file: file.clone(),
-                change: SettingsChange::TakeBack(written),
+                change: AgentSettingsChange::TakeBack(written),
             })
         })
         .collect()
@@ -568,7 +568,7 @@ impl Consent {
     }
 }
 
-impl SettingsChange {
+impl AgentSettingsChange {
     /// Returns the change with only the settings that a run may change after the
     /// answer `c`.
     fn allowed_by(self, c: Consent) -> Self {
@@ -656,7 +656,7 @@ struct ChangedSettingsText {
 /// `add_setting` and `revert_setting` do.
 fn change_agent_settings_text(
     text: &str,
-    change: &SettingsChange,
+    change: &AgentSettingsChange,
     written_before: &[WrittenAgentSetting],
     consent: Consent,
 ) -> Result<ChangedSettingsText, AgentSettingsParseError> {
@@ -671,12 +671,12 @@ fn change_agent_settings_text(
             // not need it, so that a later uninstall can take it back (ADR-12). One
             // that the owner took out leaves the manifest. Where the owner writes it
             // again later, it is theirs.
-            SettingsChange::Add(_) => true,
+            AgentSettingsChange::Add(_) => true,
             // A setting stays only where nobody could answer. The text then still
             // holds the settings that need a yes, and the next uninstall in a terminal
             // asks about them. After a yes they are gone, and after a no they are the
             // owner's.
-            SettingsChange::TakeBack(_) => w.needs_consent && consent == Consent::NotAsked,
+            AgentSettingsChange::TakeBack(_) => w.needs_consent && consent == Consent::NotAsked,
         };
         // Only a text that still holds what katai wrote can be reverted.
         if stays_in_manifest && revert_setting(text, w)?.is_some() {
@@ -684,7 +684,7 @@ fn change_agent_settings_text(
         }
     }
     match change {
-        SettingsChange::Add(missing) => {
+        AgentSettingsChange::Add(missing) => {
             for r in missing {
                 // The text can have the setting since the owner was asked.
                 if let Some((new_text, w)) = add_setting(&c.text, r)? {
@@ -694,7 +694,7 @@ fn change_agent_settings_text(
                 }
             }
         }
-        SettingsChange::TakeBack(written) => {
+        AgentSettingsChange::TakeBack(written) => {
             for w in written {
                 // The owner can have changed the setting since they were asked.
                 if let Some(new_text) = revert_setting(&c.text, w)? {
@@ -759,8 +759,8 @@ fn edit_settings_file(
             .insert(s.file, InstalledSettings { agent: a, written });
     }
     let outcome = match change {
-        SettingsChange::Add(_) => AgentSettingOutcome::Written,
-        SettingsChange::TakeBack(_) => AgentSettingOutcome::TakenBack,
+        AgentSettingsChange::Add(_) => AgentSettingOutcome::Written,
+        AgentSettingsChange::TakeBack(_) => AgentSettingOutcome::TakenBack,
     };
     applied.extend(
         changed
@@ -873,12 +873,12 @@ impl PreparedInstall {
             .flat_map(|p| &p.settings)
             .flat_map(|s| {
                 let reasons: Vec<_> = match &s.change {
-                    SettingsChange::Add(missing) => missing
+                    AgentSettingsChange::Add(missing) => missing
                         .iter()
                         .filter(|r| r.needs_consent)
                         .map(|r| &r.reason)
                         .collect(),
-                    SettingsChange::TakeBack(written) => written
+                    AgentSettingsChange::TakeBack(written) => written
                         .iter()
                         .filter(|w| w.needs_consent)
                         .map(|w| &w.reason)

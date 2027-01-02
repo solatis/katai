@@ -9,7 +9,7 @@
   comparison that `PlanHeader` derives reads it. The second is
   `apply_owner_settings_patch` in
   `src/settings.rs`, which changes the settings of the server, with
-  `ChangeOutcome`, which says what the write of a change did. The settings page
+  `SettingsChangeOutcome`, which says what the write of a change did. The settings page
   will call the function and read the outcome. The module has a mark. The third is
   `Once`, `AfterFindingsClosed` and `WhenFileWritten` of `CheckTrigger` in
   `src/checks.rs`. A trigger is the rule by which a check has to run. The checks of

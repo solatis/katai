@@ -11,7 +11,7 @@ use proptest::sample::{Index, select};
 use tempfile::TempDir;
 
 use super::*;
-use crate::files::{FileError, Operation, resolve_folder};
+use crate::files::{FileError, FileOperation, resolve_folder};
 use crate::programs::Git;
 use crate::read_model::tests::CASES_ON_DISK;
 use crate::repository_location::read_repository_location;
@@ -889,7 +889,7 @@ fn a_file_that_cannot_be_read_is_named() {
         matches!(
             error,
             SettingsLoadError::Plan(PlanReadError::Unreadable(FileError::Io {
-                doing: Operation::Read,
+                doing: FileOperation::Read,
                 ..
             }))
         ),

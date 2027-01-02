@@ -152,7 +152,7 @@ sentence of the rule the code departs from.
   - A start of a unit whose folder cannot be made, `start_work_unit` in
     `event_store.rs`, fails with `AppendError::Claim` and starts no task.
   - `make_folder` in `files.rs` fails below a plain file, with
-    `FileError::Io` whose `doing` is `Operation::MakeFolder`.
+    `FileError::Io` whose `doing` is `FileOperation::MakeFolder`.
   - `RunId::started_by` in `event/run.rs` gives no id for an event that
     starts no run. That the start of a run gives the id of its event has
     tests.

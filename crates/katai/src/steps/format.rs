@@ -11,9 +11,9 @@ use crate::files::ResolvedPath;
 use crate::read_model::LastHolder;
 
 use super::{
-    CallError, DeferredStartCommand, Need, NextCommand, NextCommandOption, OptionValue,
-    RecordedStepError, Refusal, START, StageDefinition, StepContent, format_shell_option,
-    render_text, target_name,
+    CallError, DeferredStartCommand, NextCommand, NextCommandOption, OptionRequirement,
+    OptionValue, RecordedStepError, Refusal, START, StageDefinition, StepContent,
+    format_shell_option, render_text, target_name,
 };
 
 /// The part of the frame on the unit, the numbered container of the work that
@@ -118,12 +118,12 @@ pub fn format_placeholder(name: &str, words: &[&str]) -> String {
 fn format_option(o: &NextCommandOption) -> String {
     match &o.value {
         OptionValue::Filled(text) => format_shell_option(o.name, text),
-        OptionValue::Unfilled(need) => {
+        OptionValue::Unfilled(requirement) => {
             let placeholder = format_placeholder(o.name, &o.allowed_words);
             let option = format!("--{} {placeholder}", o.name);
-            match need {
-                Need::Required => option,
-                Need::Optional => format!("[{option}]"),
+            match requirement {
+                OptionRequirement::Required => option,
+                OptionRequirement::Optional => format!("[{option}]"),
             }
         }
     }

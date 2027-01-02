@@ -24,8 +24,8 @@
 use askama::Template;
 
 use super::{
-    ASKING_RULES, CallTarget, CommaFree, DeferredStartTransition, Destination, FilledBy, Need,
-    OptionDeclaration, Parameter, PerWorkItem, Refusal, RunState, SharedRules, Slug,
+    ASKING_RULES, CallTarget, CommaFree, DeferredStartTransition, Destination, OptionDeclaration,
+    OptionRequirement, OptionSource, Parameter, PerWorkItem, Refusal, RunState, SharedRules, Slug,
     StageDefinition, StateKey, StateScope, StepContext, StepDefinition, StepTexts, StepTransition,
     WorkUnitUpdate, format_current_stage, format_missing_setting, handover_definition,
     not_built_definition, render_text, step_named,
@@ -333,21 +333,21 @@ const START_PARAMS: &[Parameter] = &[
     // refusal of a run without a work item.
     Parameter {
         key: WORK_ITEMS.untyped_key(),
-        need: Need::Optional,
+        requirement: OptionRequirement::Optional,
     },
     Parameter {
         key: START_AT.untyped_key(),
-        need: Need::Optional,
+        requirement: OptionRequirement::Optional,
     },
     Parameter {
         key: SELECTION.untyped_key(),
-        need: Need::Optional,
+        requirement: OptionRequirement::Optional,
     },
 ];
 
 const WORK_ITEM_PARAMS: &[Parameter] = &[Parameter {
     key: WORK_ITEM.untyped_key(),
-    need: Need::Required,
+    requirement: OptionRequirement::Required,
 }];
 
 // The transitions of `Reply` that show `approved` lead to `Ask`, `Report`,
@@ -356,26 +356,26 @@ const WORK_ITEM_PARAMS: &[Parameter] = &[Parameter {
 const WORK_ITEM_AND_APPROVED_PARAMS: &[Parameter] = &[
     Parameter {
         key: WORK_ITEM.untyped_key(),
-        need: Need::Required,
+        requirement: OptionRequirement::Required,
     },
     Parameter {
         key: APPROVED.untyped_key(),
-        need: Need::Optional,
+        requirement: OptionRequirement::Optional,
     },
 ];
 
 const WORK_PARAMS: &[Parameter] = &[
     Parameter {
         key: WORK_ITEM.untyped_key(),
-        need: Need::Required,
+        requirement: OptionRequirement::Required,
     },
     Parameter {
         key: CHOICE.untyped_key(),
-        need: Need::Optional,
+        requirement: OptionRequirement::Optional,
     },
     Parameter {
         key: APPROVED.untyped_key(),
-        need: Need::Optional,
+        requirement: OptionRequirement::Optional,
     },
 ];
 
@@ -383,28 +383,28 @@ const WORK_PARAMS: &[Parameter] = &[
 
 const WORK_ITEM_OPTIONS: &[OptionDeclaration] = &[OptionDeclaration {
     key: WORK_ITEM.untyped_key(),
-    filled_by: FilledBy::Transition,
+    source: OptionSource::Transition,
 }];
 
 const WORK_ITEM_AND_APPROVED_OPTIONS: &[OptionDeclaration] = &[
     OptionDeclaration {
         key: WORK_ITEM.untyped_key(),
-        filled_by: FilledBy::Transition,
+        source: OptionSource::Transition,
     },
     OptionDeclaration {
         key: APPROVED.untyped_key(),
-        filled_by: FilledBy::Transition,
+        source: OptionSource::Transition,
     },
 ];
 
 const CHOICE_OPTIONS: &[OptionDeclaration] = &[
     OptionDeclaration {
         key: WORK_ITEM.untyped_key(),
-        filled_by: FilledBy::Transition,
+        source: OptionSource::Transition,
     },
     OptionDeclaration {
         key: CHOICE.untyped_key(),
-        filled_by: FilledBy::Agent(Need::Required),
+        source: OptionSource::Agent(OptionRequirement::Required),
     },
 ];
 
@@ -413,15 +413,15 @@ const START_AT_OPTIONS: &[OptionDeclaration] = &[
     // items over to the new run.
     OptionDeclaration {
         key: WORK_ITEMS.untyped_key(),
-        filled_by: FilledBy::Transition,
+        source: OptionSource::Transition,
     },
     OptionDeclaration {
         key: START_AT.untyped_key(),
-        filled_by: FilledBy::Agent(Need::Required),
+        source: OptionSource::Agent(OptionRequirement::Required),
     },
     OptionDeclaration {
         key: SELECTION.untyped_key(),
-        filled_by: FilledBy::Transition,
+        source: OptionSource::Transition,
     },
 ];
 

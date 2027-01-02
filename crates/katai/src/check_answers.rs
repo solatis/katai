@@ -163,7 +163,7 @@ fn parse_number_range(text: &str) -> Option<RangeInclusive<u32>> {
 /// Says whether `text` is the id of a commit, in full or abbreviated as
 /// `git log --oneline` prints it, which is to seven digits or more. In full it has
 /// 40 digits, or 64 in a repository that uses SHA-256.
-fn is_commit(text: &str) -> bool {
+fn is_commit_id(text: &str) -> bool {
     (7..=64).contains(&text.len()) && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
@@ -180,7 +180,7 @@ fn parse_closing_line(line: &str) -> Option<(Vec<RangeInclusive<u32>>, FindingSt
         "question" => FindingStatus::AwaitingOwner,
         "ticket" | "applied in the plan" => FindingStatus::Closed { commit: None },
         _ => match form.split_once(' ')? {
-            ("applied" | "fixed", commit) if is_commit(commit) => FindingStatus::Closed {
+            ("applied" | "fixed", commit) if is_commit_id(commit) => FindingStatus::Closed {
                 commit: Some(commit.to_owned()),
             },
             // A reason has to follow, because the finding would otherwise close

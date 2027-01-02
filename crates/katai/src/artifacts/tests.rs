@@ -7,7 +7,7 @@
 #![cfg(unix)]
 
 use super::*;
-use crate::files::Operation;
+use crate::files::FileOperation;
 use crate::read_model::tests::without_permissions;
 use std::ffi::OsString;
 use std::fs;
@@ -28,7 +28,7 @@ fn collection_error(work_unit_folder: &Path) -> ArtifactErrorKind {
     let at = "2026-12-08T10:41:07Z".parse().unwrap();
     match collect_artifact_versions(work_unit_folder, &ArtifactManifest::new(), at) {
         Err(ArtifactError::File(FileError::Io {
-            doing: Operation::Read,
+            doing: FileOperation::Read,
             path,
             ..
         })) => ArtifactErrorKind::Unreadable(path),

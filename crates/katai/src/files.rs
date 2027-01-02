@@ -48,7 +48,7 @@ const ROOT_NAME: &str = "root";
 
 /// What katai was doing with a path when the system refused it.
 #[derive(Clone, Copy, Debug)]
-pub enum Operation {
+pub enum FileOperation {
     /// Making a given path absolute, for which the system reads the current
     /// folder.
     MakeAbsolute,
@@ -87,7 +87,7 @@ pub enum FileError {
     },
     /// The system refused what katai was `doing` with `path`.
     Io {
-        doing: Operation,
+        doing: FileOperation,
         path: PathBuf,
         source: io::Error,
     },
@@ -119,20 +119,20 @@ impl fmt::Display for FileError {
             } => {
                 let p = path.display();
                 match doing {
-                    Operation::MakeAbsolute => write!(
+                    FileOperation::MakeAbsolute => write!(
                         f,
                         "cannot make {p} absolute, because the current folder cannot be read"
                     ),
-                    Operation::ResolveFolder => write!(f, "cannot resolve the folder {p}"),
-                    Operation::MakeFolder => write!(f, "cannot make the folder {p}"),
+                    FileOperation::ResolveFolder => write!(f, "cannot resolve the folder {p}"),
+                    FileOperation::MakeFolder => write!(f, "cannot make the folder {p}"),
                     #[cfg(unix)]
-                    Operation::SyncParentFolder => {
+                    FileOperation::SyncParentFolder => {
                         write!(f, "made the folder {p} and cannot sync its parent folder")
                     }
-                    Operation::TakeLock => write!(f, "cannot take the lock {p}"),
-                    Operation::Read => write!(f, "cannot read {p}"),
-                    Operation::Write => write!(f, "cannot write {p}"),
-                    Operation::Remove => write!(f, "cannot remove {p}"),
+                    FileOperation::TakeLock => write!(f, "cannot take the lock {p}"),
+                    FileOperation::Read => write!(f, "cannot read {p}"),
+                    FileOperation::Write => write!(f, "cannot write {p}"),
+                    FileOperation::Remove => write!(f, "cannot remove {p}"),
                 }?;
                 write!(f, ": {source}")
             }
@@ -152,7 +152,7 @@ impl Error for FileError {
 }
 
 /// Wraps a system error of `doing` with `path` as `FileError::Io`.
-fn io_error(doing: Operation, path: &Path) -> impl FnOnce(io::Error) -> FileError + '_ {
+fn io_error(doing: FileOperation, path: &Path) -> impl FnOnce(io::Error) -> FileError + '_ {
     move |source| FileError::Io {
         doing,
         path: path.to_path_buf(),
@@ -228,7 +228,7 @@ fn combine(options: RawPathOverrides, variables: RawPathOverrides) -> RawPathOve
 /// process find the same files after it changes its folder. Fails with `Io`
 /// where the current folder cannot be read.
 pub(crate) fn make_absolute(p: &Path) -> Result<PathBuf, FileError> {
-    path::absolute(p).map_err(io_error(Operation::MakeAbsolute, p))
+    path::absolute(p).map_err(io_error(FileOperation::MakeAbsolute, p))
 }
 
 /// Reads `KATAI_HOME` and `KATAI_CONFIG`, combines them with the values of
@@ -390,7 +390,7 @@ pub fn resolve_folder(p: &Path) -> Result<ResolvedPath, FileError> {
     // characters. A path that keeps it, as on a network share, still gives
     // the same text at every call, and the repository's folder name comes
     // from that text.
-    let resolved = dunce::canonicalize(p).map_err(io_error(Operation::ResolveFolder, p))?;
+    let resolved = dunce::canonicalize(p).map_err(io_error(FileOperation::ResolveFolder, p))?;
     to_slash(&resolved).map(ResolvedPath)
 }
 
@@ -400,7 +400,7 @@ pub fn resolve_folder(p: &Path) -> Result<ResolvedPath, FileError> {
 /// the error says that katai was doing.
 fn find_existing_part(
     p: &Path,
-    doing: Operation,
+    doing: FileOperation,
 ) -> Result<Option<(&Path, fs::Metadata)>, FileError> {
     p.ancestors()
         .find_map(|part| match fs::symlink_metadata(part) {
@@ -424,9 +424,11 @@ fn find_existing_part(
 /// the time of the nearest folder above it that is there counts, which its removal changed.
 /// Fails with `Io` whose `doing` is `Read`.
 pub fn read_modification_time(path: &Path) -> Result<SystemTime, FileError> {
-    let (part, metadata) = find_existing_part(path, Operation::Read)?
+    let (part, metadata) = find_existing_part(path, FileOperation::Read)?
         .expect("katai reads the time of a file only by its absolute path");
-    metadata.modified().map_err(io_error(Operation::Read, part))
+    metadata
+        .modified()
+        .map_err(io_error(FileOperation::Read, part))
 }
 
 /// Returns the path `p` with every symbolic link in it followed: the canonical
@@ -446,13 +448,13 @@ pub fn canonicalize_existing_prefix(p: &Path) -> Result<PathBuf, FileError> {
 
     // 1. find the part that exists
     // Where no part exists, there is no link to resolve either.
-    let Some((existing, _)) = find_existing_part(p, Operation::ResolveFolder)? else {
+    let Some((existing, _)) = find_existing_part(p, FileOperation::ResolveFolder)? else {
         return Ok(p.to_path_buf());
     };
 
     // 2. resolve it
     let resolved =
-        dunce::canonicalize(existing).map_err(io_error(Operation::ResolveFolder, existing))?;
+        dunce::canonicalize(existing).map_err(io_error(FileOperation::ResolveFolder, existing))?;
 
     // 3. join the rest
     let below = p.components().skip(existing.components().count());
@@ -680,9 +682,9 @@ fn folder_entries(folder: &Path) -> Result<Option<Vec<fs::DirEntry>>, FileError>
         Ok(entries) => entries
             .collect::<Result<_, _>>()
             .map(Some)
-            .map_err(io_error(Operation::Read, folder)),
+            .map_err(io_error(FileOperation::Read, folder)),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(source) => Err(io_error(Operation::Read, folder)(source)),
+        Err(source) => Err(io_error(FileOperation::Read, folder)(source)),
     }
 }
 
@@ -707,7 +709,7 @@ fn subfolder_names(folder: &Path) -> Result<Option<Vec<String>>, FileError> {
             Err(e) if e.kind() == io::ErrorKind::NotFound => false,
             // The listing fails where the disk cannot say what an entry
             // is, so that no unit goes missing without a word.
-            Err(source) => return Err(io_error(Operation::Read, &path)(source)),
+            Err(source) => return Err(io_error(FileOperation::Read, &path)(source)),
         };
         // An entry whose name is not UTF-8 is passed over, because katai
         // writes no such name.
@@ -807,7 +809,7 @@ pub(crate) fn collect_file_paths(
         // case is not worth the code of one (ADR-24).
         let entry_type = entry
             .file_type()
-            .map_err(io_error(Operation::Read, &path))?;
+            .map_err(io_error(FileOperation::Read, &path))?;
         if !entry_type.is_file() && !entry_type.is_dir() {
             continue;
         }
@@ -894,12 +896,12 @@ pub fn make_folder(folder: &Path) -> Result<(), FileError> {
         .collect();
 
     // 2. make them
-    fs::create_dir_all(folder).map_err(io_error(Operation::MakeFolder, folder))?;
+    fs::create_dir_all(folder).map_err(io_error(FileOperation::MakeFolder, folder))?;
 
     // 3. sync each parent
     #[cfg(unix)]
     for m in missing {
-        sync_folder(parent_folder(m)).map_err(io_error(Operation::SyncParentFolder, m))?;
+        sync_folder(parent_folder(m)).map_err(io_error(FileOperation::SyncParentFolder, m))?;
     }
     Ok(())
 }
@@ -934,7 +936,8 @@ pub fn claim_work_unit_folder(work_units: &Path, from: u32) -> Result<u32, FileE
                 // An event that names the unit is written after this, and
                 // the folder must survive a crash with it.
                 #[cfg(unix)]
-                sync_folder(work_units).map_err(io_error(Operation::SyncParentFolder, &folder))?;
+                sync_folder(work_units)
+                    .map_err(io_error(FileOperation::SyncParentFolder, &folder))?;
                 return Ok(n);
             }
             // A folder with the number `from` or a higher one can exist where
@@ -949,7 +952,7 @@ pub fn claim_work_unit_folder(work_units: &Path, from: u32) -> Result<u32, FileE
                     .checked_add(1)
                     .expect("no unit's folder has the highest number there is");
             }
-            Err(source) => return Err(io_error(Operation::MakeFolder, &folder)(source)),
+            Err(source) => return Err(io_error(FileOperation::MakeFolder, &folder)(source)),
         }
     }
 }
@@ -990,24 +993,24 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), FileError> {
 
     // 1. create beside the path
     let mut t =
-        NamedTempFile::new_in(parent_folder(path)).map_err(io_error(Operation::Write, path))?;
+        NamedTempFile::new_in(parent_folder(path)).map_err(io_error(FileOperation::Write, path))?;
 
     // 2. write and flush
     t.write_all(bytes)
-        .map_err(io_error(Operation::Write, path))?;
+        .map_err(io_error(FileOperation::Write, path))?;
     t.as_file()
         .sync_all()
-        .map_err(io_error(Operation::Write, path))?;
+        .map_err(io_error(FileOperation::Write, path))?;
 
     // 3. rename onto the path
     // The error holds the temporary file, which is dropped here and so
     // removed.
     t.persist(path)
-        .map_err(|e| io_error(Operation::Write, path)(e.error))?;
+        .map_err(|e| io_error(FileOperation::Write, path)(e.error))?;
 
     // 4. sync the folder
     #[cfg(unix)]
-    sync_folder(parent_folder(path)).map_err(io_error(Operation::Write, path))?;
+    sync_folder(parent_folder(path)).map_err(io_error(FileOperation::Write, path))?;
     Ok(())
 }
 
@@ -1020,13 +1023,13 @@ pub fn read_from_offset(path: &Path, offset: u64) -> Result<Option<Vec<u8>>, Fil
     let mut f = match File::open(path) {
         Ok(f) => f,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(source) => return Err(io_error(Operation::Read, path)(source)),
+        Err(source) => return Err(io_error(FileOperation::Read, path)(source)),
     };
     f.seek(SeekFrom::Start(offset))
-        .map_err(io_error(Operation::Read, path))?;
+        .map_err(io_error(FileOperation::Read, path))?;
     let mut bytes = Vec::new();
     f.read_to_end(&mut bytes)
-        .map_err(io_error(Operation::Read, path))?;
+        .map_err(io_error(FileOperation::Read, path))?;
     Ok(Some(bytes))
 }
 
@@ -1061,7 +1064,7 @@ pub fn read_disk_entry(path: &Path) -> Result<DiskEntry, FileError> {
         // to move it away, as they move a folder at the path itself. Windows
         // answers `NotFound` here, and the write then fails.
         Err(e) if e.kind() == io::ErrorKind::NotADirectory => Ok(DiskEntry::Other),
-        Err(source) => Err(io_error(Operation::Read, path)(source)),
+        Err(source) => Err(io_error(FileOperation::Read, path)(source)),
     }
 }
 
@@ -1075,7 +1078,7 @@ pub fn remove_file_and_empty_folders(path: &Path) -> Result<(), FileError> {
         // The owner may have removed the file already, and nothing is left to do
         // for it then.
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        Err(source) => return Err(io_error(Operation::Remove, path)(source)),
+        Err(source) => return Err(io_error(FileOperation::Remove, path)(source)),
     }
     for folder in path.ancestors().skip(1) {
         match fs::remove_dir(folder) {
@@ -1143,7 +1146,7 @@ fn open_lock_file(path: &Path) -> Result<(PathBuf, File), FileError> {
         .truncate(false)
         .write(true)
         .open(&lock_file)
-        .map_err(io_error(Operation::TakeLock, &lock_file))?;
+        .map_err(io_error(FileOperation::TakeLock, &lock_file))?;
     Ok((lock_file, f))
 }
 
@@ -1158,7 +1161,9 @@ pub fn try_lock(path: &Path) -> Result<Option<HeldLock>, FileError> {
         Ok(()) => Ok(Some(HeldLock { _file: f })),
         // Somebody holds the lock, which is an answer and no failure.
         Err(TryLockError::WouldBlock) => Ok(None),
-        Err(TryLockError::Error(source)) => Err(io_error(Operation::TakeLock, &lock_file)(source)),
+        Err(TryLockError::Error(source)) => {
+            Err(io_error(FileOperation::TakeLock, &lock_file)(source))
+        }
     }
 }
 
@@ -1170,7 +1175,7 @@ pub fn try_lock(path: &Path) -> Result<Option<HeldLock>, FileError> {
 pub fn acquire_lock(path: &Path) -> Result<HeldLock, FileError> {
     let (lock_file, f) = open_lock_file(path)?;
     f.lock()
-        .map_err(io_error(Operation::TakeLock, &lock_file))?;
+        .map_err(io_error(FileOperation::TakeLock, &lock_file))?;
     Ok(HeldLock { _file: f })
 }
 
@@ -1213,7 +1218,8 @@ impl LockedFile {
     /// process may already wait for its lock. Fails with `Io` whose `doing` is
     /// `Remove`.
     pub fn remove(self) -> Result<(), FileError> {
-        let removed = fs::remove_file(&self.path).map_err(io_error(Operation::Remove, &self.path));
+        let removed =
+            fs::remove_file(&self.path).map_err(io_error(FileOperation::Remove, &self.path));
         drop(self.lock);
         removed
     }

@@ -20,11 +20,11 @@ use super::test_stage::{
 };
 use super::{
     AskingRulesTemplate, CallError, CallNotOfferedTemplate, CallTarget,
-    ClosingFindingsRulesTemplate, CommaFree, CurrentStep, Destination, FilledBy,
-    HandoverFreshSessionTemplate, HandoverTemplate, Need, NextCommand, NextCommandOption,
-    OptionDeclaration, OptionValue, OwnerMessageRulesTemplate, Parameter, PerWorkItem,
-    RecordedValueError, Refusal, RunState, Slug, StageDefinition, StateKey, StateScope,
-    StepCallKind, StepContent, StepContext, StepContextWorkUnit, StepDefinition,
+    ClosingFindingsRulesTemplate, CommaFree, CurrentStep, Destination,
+    HandoverFreshSessionTemplate, HandoverTemplate, NextCommand, NextCommandOption,
+    OptionDeclaration, OptionRequirement, OptionSource, OptionValue, OwnerMessageRulesTemplate,
+    Parameter, PerWorkItem, RecordedValueError, Refusal, RunState, Slug, StageDefinition, StateKey,
+    StateScope, StepCallKind, StepContent, StepContext, StepContextWorkUnit, StepDefinition,
     StepNotBuiltTemplate, StepTexts, StepTransition, answer_start, answer_step,
     answer_step_without_run, commands_to_itself, format_missing_setting, handover_definition,
     not_built_definition, parse_call_options, parse_run_state, parse_target, render_text,
@@ -293,7 +293,7 @@ fn expected_list_commands(run: &GivenRun) -> Vec<NextCommand<TestStage>> {
             // `start` also takes a call without one.
             NextCommandOption {
                 name: "start-at",
-                value: OptionValue::Unfilled(Need::Required),
+                value: OptionValue::Unfilled(OptionRequirement::Required),
                 allowed_words: Vec::new(),
             },
         ];
@@ -322,7 +322,7 @@ fn expected_ask(
         // although `Work` takes the choice as optional.
         let choice = NextCommandOption {
             name: "choice",
-            value: OptionValue::Unfilled(Need::Required),
+            value: OptionValue::Unfilled(OptionRequirement::Required),
             allowed_words: vec!["first", "second", "third"],
         };
         let answered = command("the owner answered", WORK, vec![of_work_item, choice]);
@@ -963,8 +963,8 @@ proptest! {
                 options.iter().map(changed).collect::<Vec<_>>()
             });
             // The call without an option that the command requires of the agent.
-            let required =
-                c.options.iter().filter(|o| o.value == OptionValue::Unfilled(Need::Required));
+            let unfilled = OptionValue::Unfilled(OptionRequirement::Required);
+            let required = c.options.iter().filter(|o| o.value == unfilled);
             let shortened =
                 required.map(|o| options.iter().filter(|(n, _)| n != o.name).cloned().collect());
             for mut sent in replaced.chain(shortened).filter(|sent| *sent != options) {
@@ -1129,7 +1129,7 @@ fn calls_are_held_against_the_run_step_and_an_optional_option_is_printed_in_squa
             filled("work-item", "a"),
             NextCommandOption {
                 name: "approved",
-                value: OptionValue::Unfilled(Need::Optional),
+                value: OptionValue::Unfilled(OptionRequirement::Optional),
                 allowed_words: Vec::new(),
             },
         ],
@@ -1614,17 +1614,17 @@ const BROKEN_STATE_KEYS: &[&UntypedKey<StateScope>] =
 
 const WORD_OPTIONS: &[OptionDeclaration] = &[OptionDeclaration {
     key: WORD.untyped_key(),
-    filled_by: FilledBy::Transition,
+    source: OptionSource::Transition,
 }];
 
 const WORD_FROM_AGENT_OPTIONS: &[OptionDeclaration] = &[OptionDeclaration {
     key: WORD.untyped_key(),
-    filled_by: FilledBy::Agent(Need::Optional),
+    source: OptionSource::Agent(OptionRequirement::Optional),
 }];
 
 const WORD_PARAMS: &[Parameter] = &[Parameter {
     key: WORD.untyped_key(),
-    need: Need::Optional,
+    requirement: OptionRequirement::Optional,
 }];
 
 /// Returns a transition labeled `label` to `to` that shows `options` and

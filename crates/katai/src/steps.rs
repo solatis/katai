@@ -237,7 +237,7 @@ impl RunState {
 
 /// Whether a call must carry an option that it accepts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Need {
+pub enum OptionRequirement {
     Required,
     Optional,
 }
@@ -245,28 +245,28 @@ pub enum Need {
 /// One option that a call of a step, or of `start`, accepts.
 pub struct Parameter {
     pub key: &'static UntypedKey<StateScope>,
-    pub need: Need,
+    pub requirement: OptionRequirement,
 }
 
 /// Who fills an option that a transition's command shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FilledBy {
+pub enum OptionSource {
     /// The transition fills the option from its values, which its function
     /// `values` returns. A command whose transition has no value for the
     /// option leaves it out, as a command that reports no approved work
     /// item.
     Transition,
-    /// The agent fills the option in, and the need says whether this command
-    /// requires it. For example, the transition after a question requires
-    /// the answer, while the step that it leads to also accepts a call
-    /// without the answer where no question was asked.
-    Agent(Need),
+    /// The agent fills the option in, and the requirement says whether this
+    /// command requires it. For example, the transition after a question
+    /// requires the answer, while the step that it leads to also accepts a
+    /// call without the answer where no question was asked.
+    Agent(OptionRequirement),
 }
 
 /// One option that a transition's command shows, and who fills it.
 pub struct OptionDeclaration {
     pub key: &'static UntypedKey<StateScope>,
-    pub filled_by: FilledBy,
+    pub source: OptionSource,
 }
 
 /// What is wrong in a call that a session sent. The step engine finds every
@@ -1007,7 +1007,7 @@ fn find_missing_option(
 ) -> Option<&'static str> {
     params
         .iter()
-        .find(|p| p.need == Need::Required && !is_given(p.key.name))
+        .find(|p| p.requirement == OptionRequirement::Required && !is_given(p.key.name))
         .map(|p| p.key.name)
 }
 
@@ -1206,9 +1206,9 @@ fn check_step_name<S: StageDefinition>(s: S::Step) {
 pub enum OptionValue {
     /// The transition's value, which the agent copies into its call.
     Filled(String),
-    /// The agent fills the value in where the need is `Required`, and may
+    /// The agent fills the value in where the requirement is `Required`, and may
     /// where it is `Optional`.
-    Unfilled(Need),
+    Unfilled(OptionRequirement),
 }
 
 /// One option of a transition's command: its name, its value, and the words
@@ -1223,9 +1223,9 @@ pub struct NextCommandOption {
 
 /// Returns the options of the command of transition `t`: each `Transition`
 /// option that `t` shows and has a value for, with that value, and each
-/// `Agent` option that it shows, with the need that the transition declares.
-/// `params` are the options that the command's target accepts, and `values`
-/// is the run state that the transition's `values` returned.
+/// `Agent` option that it shows, with the requirement that the transition
+/// declares. `params` are the options that the command's target accepts, and
+/// `values` is the run state that the transition's `values` returned.
 /// Panics for an option that `t` shows and `params` lack.
 fn fill_options<S: StageDefinition>(
     t: &StepTransition<S>,
@@ -1244,12 +1244,12 @@ fn fill_options<S: StageDefinition>(
             S::NAME,
             declaration.key.name
         );
-        let value = match declaration.filled_by {
-            FilledBy::Agent(need) => OptionValue::Unfilled(need),
+        let value = match declaration.source {
+            OptionSource::Agent(requirement) => OptionValue::Unfilled(requirement),
             // Only the transition's values fill the option. A value that an
             // earlier call left in the run stays out, because a call of a
             // step sees it in the run and `start` drops it.
-            FilledBy::Transition => match values.text_of(declaration.key.name) {
+            OptionSource::Transition => match values.text_of(declaration.key.name) {
                 Some(text) => OptionValue::Filled(text),
                 // An option that the transition's values hold nothing for is
                 // left out, so the agent never fills a value that only the
@@ -1289,12 +1289,14 @@ fn filled_options<S: StageDefinition>(c: &NextCommand<S>) -> BTreeMap<String, St
 
 /// Returns the name of each option that command `c` leaves to the agent,
 /// with whether `c` requires it.
-fn unfilled_options<S: StageDefinition>(c: &NextCommand<S>) -> BTreeMap<&'static str, Need> {
+fn unfilled_options<S: StageDefinition>(
+    c: &NextCommand<S>,
+) -> BTreeMap<&'static str, OptionRequirement> {
     c.options
         .iter()
         .filter_map(|o| match &o.value {
             OptionValue::Filled(_) => None,
-            OptionValue::Unfilled(need) => Some((o.name, *need)),
+            OptionValue::Unfilled(requirement) => Some((o.name, *requirement)),
         })
         .collect()
 }
@@ -1349,9 +1351,9 @@ fn call_matches<S: StageDefinition>(c: &NextCommand<S>, texts: &BTreeMap<String,
         .map(|(name, text)| (name.clone(), text.clone()))
         .collect();
     sent == filled_options(c)
-        && unfilled
-            .iter()
-            .all(|(name, need)| *need == Need::Optional || texts.contains_key(*name))
+        && unfilled.iter().all(|(name, requirement)| {
+            *requirement == OptionRequirement::Optional || texts.contains_key(*name)
+        })
 }
 
 /// Says whether one call can match both `a` and `b`, two commands to the
@@ -1371,8 +1373,8 @@ fn commands_are_ambiguous<S: StageDefinition>(a: &NextCommand<S>, b: &NextComman
         call.insert(name, text);
     }
     for c in [a, b] {
-        for (name, need) in unfilled_options(c) {
-            if need == Need::Required {
+        for (name, requirement) in unfilled_options(c) {
+            if requirement == OptionRequirement::Required {
                 call.entry(name.to_owned()).or_default();
             }
         }

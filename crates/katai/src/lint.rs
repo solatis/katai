@@ -288,12 +288,12 @@ impl RepositoryFiles {
 
 /// The repositories that a run of the linter has met. Each is listed once, because git needs
 /// several runs for it.
-struct KnownRepositories<'a> {
+struct RepositoryCache<'a> {
     git: &'a Git,
     repositories: Vec<RepositoryFiles>,
 }
 
-impl KnownRepositories<'_> {
+impl RepositoryCache<'_> {
     /// Returns the repository around `folder`, a full path, or `None` where there is none.
     /// Lists its files and keeps them where the run has not met it yet.
     fn load_around(&mut self, folder: &Path) -> Result<Option<&RepositoryFiles>, LintError> {
@@ -342,9 +342,9 @@ impl KnownRepositories<'_> {
 
 /// Lists the files that `path` stands for: itself where it is a file, and for a folder the
 /// files in it and below it that git tracks or would add. A named file counts also where git
-/// ignores it. Adds the repository of the files to `known`, except for a named plan.
+/// ignores it. Adds the repository of the files to `cache`, except for a named plan.
 fn list_named_files(
-    known: &mut KnownRepositories<'_>,
+    cache: &mut RepositoryCache<'_>,
     path: &Path,
 ) -> Result<Vec<PathBuf>, LintError> {
     if path.is_file() {
@@ -353,7 +353,7 @@ fn list_named_files(
         // folder, which can be a repository itself, and to list that one can take more than a
         // minute.
         if !is_plan_path(&file) {
-            known.load_around(parent_folder(&file))?;
+            cache.load_around(parent_folder(&file))?;
         }
         return Ok(vec![file]);
     }
@@ -364,7 +364,7 @@ fn list_named_files(
     }
     let resolved = resolve_folder(path).map_err(LintError::File)?;
     let folder = Path::new(resolved.as_str());
-    let Some(repository) = known.load_around(folder)? else {
+    let Some(repository) = cache.load_around(folder)? else {
         return Err(LintError::NotARepository(NotARepository {
             folder: folder.to_path_buf(),
         }));
@@ -424,12 +424,12 @@ struct Change {
 
 /// Reads what changed in the worktree around `folder` since its branch left `base`.
 fn read_change(
-    known: &mut KnownRepositories<'_>,
+    cache: &mut RepositoryCache<'_>,
     folder: &Path,
     base: &str,
 ) -> Result<Change, LintError> {
-    let git = known.git;
-    let Some(repository) = known.load_around(folder)? else {
+    let git = cache.git;
+    let Some(repository) = cache.load_around(folder)? else {
         return Err(LintError::NotARepository(NotARepository {
             folder: folder.to_path_buf(),
         }));
@@ -575,7 +575,7 @@ fn check_source(
 /// another line. Returns `None` for a file that belongs to the `unchecked_files` of the
 /// report.
 fn check_file(
-    known: &mut KnownRepositories<'_>,
+    cache: &mut RepositoryCache<'_>,
     file: &Path,
     change: Option<&Change>,
 ) -> Result<Option<Vec<LintDiagnostic>>, LintError> {
@@ -593,13 +593,13 @@ fn check_file(
     let diagnostics = match kind {
         FileKind::Plan => check_plan(file, &text),
         FileKind::Document => {
-            let repository = known.load_around(parent_folder(file))?;
+            let repository = cache.load_around(parent_folder(file))?;
             let root = repository.map(|r| r.root.as_path());
             let targets = collect_link_targets(file, &text, root);
             let existing = read_existing_link_targets(file, &targets, repository)?;
             check_document(file, &targets, &existing)
         }
-        FileKind::Source(s) => check_source(known.git, file, s, &text, change)?,
+        FileKind::Source(s) => check_source(cache.git, file, s, &text, change)?,
         FileKind::UnknownSource => return Ok(None),
         FileKind::Other => unreachable!("a file of another kind returns before its text is read"),
     };
@@ -713,7 +713,7 @@ pub fn lint(git: &Git, folder: &Path, input: &LintInput) -> Result<LintReport, L
     // 4. We sort by file and line, so that two calls print the same.
 
     // 1. collect the files
-    let mut known = KnownRepositories {
+    let mut cache = RepositoryCache {
         git,
         repositories: Vec::new(),
     };
@@ -721,12 +721,12 @@ pub fn lint(git: &Git, folder: &Path, input: &LintInput) -> Result<LintReport, L
     let change = match input {
         LintInput::Paths(paths) => {
             for path in paths {
-                files.extend(list_named_files(&mut known, &folder.join(path))?);
+                files.extend(list_named_files(&mut cache, &folder.join(path))?);
             }
             None
         }
         LintInput::DiffBase(base) => {
-            let change = read_change(&mut known, folder, base)?;
+            let change = read_change(&mut cache, folder, base)?;
             files.extend(change.files.keys().chain(&change.moved_paths).cloned());
             Some(change)
         }
@@ -741,7 +741,7 @@ pub fn lint(git: &Git, folder: &Path, input: &LintInput) -> Result<LintReport, L
         if change.is_some_and(|c| !c.files.contains_key(file)) {
             continue;
         }
-        match check_file(&mut known, file, change)? {
+        match check_file(&mut cache, file, change)? {
             Some(found) => diagnostics.extend(found),
             None => unchecked_files.push(file.clone()),
         }
@@ -750,7 +750,7 @@ pub fn lint(git: &Git, folder: &Path, input: &LintInput) -> Result<LintReport, L
     // 3. check the indexes
     // By now each repository with one of the files is known. A plan that the call names
     // brings in none.
-    for repository in &known.repositories {
+    for repository in &cache.repositories {
         diagnostics.extend(check_folder_indexes(repository, &files, change)?);
     }
 

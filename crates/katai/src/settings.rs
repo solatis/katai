@@ -962,14 +962,14 @@ pub struct OwnerSettingsPatch {
 /// The conflict of a patch: the keys whose value in the file differs from the
 /// value that the caller expected, and the current settings of the file.
 #[derive(Debug, PartialEq, Eq)]
-pub struct Conflict {
+pub struct OwnerSettingsConflict {
     pub keys: Vec<OwnerSettingsKey>,
     pub current: OwnerSettings,
 }
 
 /// What a change did to the file. Each case has the settings of the file.
 #[derive(Debug, PartialEq, Eq)]
-pub enum ChangeOutcome<T> {
+pub enum SettingsChangeOutcome<T> {
     Written(T),
     /// The change asked for what the file already holds.
     Unchanged(T),
@@ -1259,10 +1259,10 @@ pub(crate) fn apply_owner_settings_patch(
     in_file: &OwnerSettings,
     // The box keeps the error below the 128 bytes at which clippy refuses a
     // `Result`.
-) -> Result<(), Box<Conflict>> {
+) -> Result<(), Box<OwnerSettingsConflict>> {
     let keys = find_conflicting_keys(p, in_file);
     if !keys.is_empty() {
-        return Err(Box::new(Conflict {
+        return Err(Box::new(OwnerSettingsConflict {
             keys,
             current: in_file.clone(),
         }));
@@ -1276,8 +1276,9 @@ pub(crate) fn apply_owner_settings_patch(
 /// line that an error names. `apply` changes the tree, or fails and changes
 /// nothing. Returns the inner error where `apply` fails with it. That error is
 /// apart from `TextChangeError`, because each caller has its own type for it, such
-/// as `Conflict`. Fails with `InvalidCurrentText` where `text` has a parse error,
-/// and with `RoundTripFailed` where the new text does not read as settings.
+/// as `OwnerSettingsConflict`. Fails with `InvalidCurrentText` where `text` has a
+/// parse error, and with `RoundTripFailed` where the new text does not read as
+/// settings.
 fn change_settings_text<T, E>(
     text: &str,
     parse: fn(&str, &YamlFile) -> Result<T, ParseError>,
@@ -1380,14 +1381,14 @@ impl<T> PreparedSettingsChange<T> {
     /// it is missing, and gives the lock back. Fails with `File`. The file may
     /// then already have its new text, where only the sync of its folder
     /// failed.
-    pub(crate) fn write(self) -> Result<ChangeOutcome<T>, SettingsFileError> {
+    pub(crate) fn write(self) -> Result<SettingsChangeOutcome<T>, SettingsFileError> {
         let TextChange { new_text, settings } = self.change;
         let Some(text) = new_text else {
-            return Ok(ChangeOutcome::Unchanged(settings));
+            return Ok(SettingsChangeOutcome::Unchanged(settings));
         };
         self.locked
             .replace(text.as_bytes())
             .map_err(SettingsFileError::File)?;
-        Ok(ChangeOutcome::Written(settings))
+        Ok(SettingsChangeOutcome::Written(settings))
     }
 }
