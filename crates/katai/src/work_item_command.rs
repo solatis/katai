@@ -257,16 +257,67 @@ pub fn list_work_items(
     Ok(read_and_format_list(&cx.git, &input, now)?)
 }
 
+/// Returns the work item `slug` of the unit `work_unit_number` with the header of its plan.
+/// Fails where the unit has no such work item, and where that one has no plan.
+fn find_work_item_and_plan(
+    i: &WorkItemReportInput,
+    work_unit_number: u32,
+    slug: &Slug,
+) -> Result<(WorkItem, PlanHeader), Box<dyn Error>> {
+    let w = i.stack.work_items.iter().find(|w| w.slug == *slug);
+    let w = w.ok_or_else(|| UnknownWorkItem {
+        work_unit_number,
+        work_item: slug.clone(),
+    })?;
+    let header = i.stack.plan_headers.get(slug);
+    let header = header.ok_or_else(|| PlanReadError::MissingFile {
+        file: plan_path(&i.work_unit_folder, slug.as_str()),
+    })?;
+    Ok((w.clone(), header.clone()))
+}
+
+/// The plan of `work_item` is not approved. `status` is `None` where nobody has given the
+/// work item one yet.
+#[derive(Debug, PartialEq, Eq)]
+pub struct PlanNotApproved {
+    pub work_item: Slug,
+    pub status: Option<WorkItemStatus>,
+}
+
+impl fmt::Display for PlanNotApproved {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let status = self.status.map_or_else(
+            || "it has no status yet".to_owned(),
+            |s| format!("its status is `{}`", s.word()),
+        );
+        write!(
+            f,
+            "the plan of `{}` is not approved: {status}",
+            self.work_item
+        )
+    }
+}
+
+/// Fails where the plan of `w` is not approved.
+fn check_plan_approved(w: &WorkItem) -> Result<(), PlanNotApproved> {
+    if is_plan_approved(w.status) {
+        return Ok(());
+    }
+    Err(PlanNotApproved {
+        work_item: w.slug.clone(),
+        status: w.status,
+    })
+}
+
 /// Why `katai work-item start` makes nothing. The fields of a case are what its message names.
 #[derive(Debug, PartialEq, Eq)]
 pub enum StartWorkItemRefusal {
-    /// `status` is `None` where nobody has given the work item one yet.
-    PlanNotApproved {
-        work_item: Slug,
-        status: Option<WorkItemStatus>,
-    },
+    PlanNotApproved(PlanNotApproved),
     /// The line `Needs:` of the plan names `need`, which is no work item of the unit.
-    UnknownNeed { work_item: Slug, need: Slug },
+    UnknownNeed {
+        work_item: Slug,
+        need: Slug,
+    },
     /// The new branch would start from the branch of `work_item`, and that branch does not
     /// exist. `work_item` is the one that the new work item needs, or the one whose branch
     /// `--from-branch` names. `branch` is `None` where `work_item` has no plan, which would
@@ -277,9 +328,14 @@ pub enum StartWorkItemRefusal {
     },
     /// `--from-branch` names `branch`, which is neither the unit's base nor the branch of
     /// another work item of the unit.
-    StartPointOutsideUnit { branch: BranchName },
+    StartPointOutsideUnit {
+        branch: BranchName,
+    },
     /// The branch is checked out at `path`, which is no worktree of the unit.
-    CheckedOutElsewhere { branch: BranchName, path: PathBuf },
+    CheckedOutElsewhere {
+        branch: BranchName,
+        path: PathBuf,
+    },
     /// The worktree of the work item has `found` checked out, or no branch where that is
     /// `None`.
     FolderHoldsAnotherBranch {
@@ -287,21 +343,19 @@ pub enum StartWorkItemRefusal {
         found: Option<BranchName>,
     },
     /// At the path of the worktree lies something else.
-    NotAWorktree { folder: PathBuf },
+    NotAWorktree {
+        folder: PathBuf,
+    },
     /// git does not take the name in the line `Branch:` of the plan. `reason` is what it said.
-    InvalidBranchName { reason: String },
+    InvalidBranchName {
+        reason: String,
+    },
 }
 
 impl fmt::Display for StartWorkItemRefusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let text = match self {
-            Self::PlanNotApproved { work_item, status } => {
-                let status = status.map_or_else(
-                    || "it has no status yet".to_owned(),
-                    |s| format!("its status is `{}`", s.word()),
-                );
-                format!("the plan of `{work_item}` is not approved: {status}")
-            }
+            Self::PlanNotApproved(e) => e.to_string(),
             Self::UnknownNeed { work_item, need } => format!(
                 "the plan of `{work_item}` needs `{need}`, which is no work item of the unit"
             ),
@@ -354,11 +408,8 @@ fn find_start_refusal(
     h: &PlanHeader,
     folder_exists: bool,
 ) -> Option<StartWorkItemRefusal> {
-    if !is_plan_approved(w.status) {
-        return Some(StartWorkItemRefusal::PlanNotApproved {
-            work_item: w.slug.clone(),
-            status: w.status,
-        });
+    if let Err(e) = check_plan_approved(w) {
+        return Some(StartWorkItemRefusal::PlanNotApproved(e));
     }
     if let Some(need) = find_unknown_needs(h, &i.stack.work_items)
         .into_iter()
@@ -878,19 +929,8 @@ pub fn start_work_item(
     let data_folder = i.paths.data_folder();
     let input = read_report_input_from_host(&cx, data_folder, definitions, c.work_unit_number)
         .map_err(wrap_other)?;
-    let mut work_items = input.stack.work_items.iter();
-    let w = work_items.find(|w| w.slug == c.work_item).cloned();
-    let w = w.ok_or_else(|| {
-        wrap_other(UnknownWorkItem {
-            work_unit_number: c.work_unit_number,
-            work_item: c.work_item.clone(),
-        })
-    })?;
-    let header = input.stack.plan_headers.get(&w.slug).cloned();
-    let header = header.ok_or_else(|| {
-        let file = plan_path(&input.work_unit_folder, w.slug.as_str());
-        wrap_other(PlanReadError::MissingFile { file })
-    })?;
+    let (w, header) =
+        find_work_item_and_plan(&input, c.work_unit_number, &c.work_item).map_err(wrap_other)?;
 
     // 2. refuse what must not start
     let (git, main_worktree) = (&cx.git, input.main_worktree.clone());

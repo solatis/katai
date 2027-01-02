@@ -1281,9 +1281,11 @@ const REFUSAL_ROWS: &[SceneRow] = &[
     SceneRow {
         name: "the plan is not approved yet",
         run: |s| {
-            let refusal = |status| StartWorkItemRefusal::PlanNotApproved {
-                work_item: slug("b"),
-                status,
+            let refusal = |status| {
+                StartWorkItemRefusal::PlanNotApproved(PlanNotApproved {
+                    work_item: slug("b"),
+                    status,
+                })
             };
             s.expect_refusal("b", None, &refusal(None));
             s.set_status("b", WorkItemStatus::Draft);
