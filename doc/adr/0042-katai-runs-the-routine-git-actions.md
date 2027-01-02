@@ -39,8 +39,8 @@ wait of a git command on the network to the first command that has one.
 | make the branch                                       | `katai work-item start`                                                                                         | the name, from `Branch:`. The branch that it starts from: the one that `--from-branch` names. Without that option, the branch of the last work item in merge order that `Needs:` names, or the unit's base where `Needs:` names none or the needed one is merged | a branch that exists already is used as it is, and the task that the command prints says where it stands. Where git refuses the name, or the work item to start from has no branch yet, the command makes nothing and says which it is. So does a value of `--from-branch` that is neither the unit's base nor the branch of another work item of the unit. Where the start lacks the commits of a needed work item, for example because two needed ones do not lie on each other yet, the command names that work item and goes on |
 | make the worktree                                     | `katai work-item start`                                                                                         | the number of the unit and the slug                                                                                                                                                                                                                              | a branch that is checked out in another worktree of the unit stays there, and the task names that one. One that is checked out anywhere else makes nothing, and the worktree is named. A folder of the work item that holds another branch makes nothing, and that branch is named                                                                                                                                                                                                                                                  |
 | make the reader worktree                              | `katai check prepare`                                                                                           | the head of the branch                                                                                                                                                                                                                                           | uncommitted files or an open rebase, merge or cherry-pick are named, and nothing is prepared                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| push the branch                                       | `katai work-item push`                                                                                          | that the plan is approved, the branch below, and what is on the remote                                                                                                                                                                                           | an open rebase, merge or cherry-pick, a commit of somebody else on the remote, a branch below that is not pushed, commits of a work item that is not below it, a refusal of the host and missing credentials each push nothing and are named                                                                                                                                                                                                                                                                                        |
-| open the draft pull request, or give it its new base  | `katai work-item push`                                                                                          | the title, from `PR title:`, the base, from `Base:`, and the text, from the file that `--body-file` names                                                                                                                                                        | the command says that the branch was pushed and why the pull request was refused, and a second call opens it. Where the host has no drafts, it opens an ordinary one and asks no reviewer                                                                                                                                                                                                                                                                                                                                           |
+| push the branch                                       | `katai work-item push`                                                                                          | that the plan is approved, the branch below, and what is on the remote                                                                                                                                                                                           | each of these pushes nothing and is named: an open rebase, merge or cherry-pick, a pull request that is merged or was closed, a merge on the host that the clone does not have, a commit of somebody else on the remote, a branch below that has to be pushed first, commits of a work item that is not below it, a branch without a commit of its own, a refusal of the host and missing credentials. Commits that only may be of another work item are named, and a second call with `--confirm` pushes them                      |
+| open the draft pull request, or give it its new base  | `katai work-item push`                                                                                          | the title, from `PR title:`, the base, from `Base:`, and the text, from the file that `--body-file` names                                                                                                                                                        | the command says that the branch was pushed and why the pull request was refused, and a second call opens or changes it. Where the host has no drafts, it opens an ordinary one and asks no reviewer. A file of `--body-file` that is not there is refused before the push. Where the branch conflicts with the base, the command says that the host may start no CI                                                                                                                                                                |
 | remove an old reader worktree                         | `katai check prepare`                                                                                           | that each of its tasks is answered, and that it is not at the head of the branch                                                                                                                                                                                 | git keeps one with uncommitted files or with a submodule. The command names it and goes on, and it stays until somebody removes it                                                                                                                                                                                                                                                                                                                                                                                                  |
 | remove the worktrees, those for readers too           | the merge's `remove-worktree`                                                                                   | that every work item of the unit is merged                                                                                                                                                                                                                       | git keeps one with uncommitted files or with a submodule, and `report` names it                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | remove the branches, the local one and the pushed one | the merge's `remove-worktree`                                                                                   | the commit that was merged, whether an open pull request has the branch as its base, and whether a rule of the repository keeps it                                                                                                                               | a branch that may not be deleted, or that the host refuses to delete, stays, and `report` names it. One that is gone needs nothing                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -67,6 +67,31 @@ wait of a git command on the network to the first command that has one.
   `--force-if-includes`, both.** With the first alone, a trial overwrote a commit of
   somebody else once any worktree had fetched. With both, git refused that push (run
   with git 2.98.0 on 2026-12-27).
+- **Commits that may be of another work item are pushed only after the agent confirms
+  them** (owner, 2027-01-02, who picked "Refuse until the agent confirms"). Where git's
+  record says that a commit was made on the branch of a work item that is not below, or
+  where the head of that branch is there, katai is sure, and no option helps. Where a
+  commit only looks like one of the other, a correct branch can look so too. The command
+  then names each such commit and pushes nothing, and the same call with `--confirm`
+  pushes.
+- **The command names each commit that the last push had and the branch no longer has,
+  and pushes all the same** (owner, 2027-01-02, who picked "Name them and push"). A
+  rebase can lose a commit without a word. Before the first push it compares with the
+  commit that a reader was last asked to read. A commit counts as edited, and is not
+  named, where the branch has one with the same changed lines, or with the same time and
+  address of the author. git keeps both through an amend, a rebase and a cherry-pick. The
+  line stands before the push, because the push moves `origin/<branch>`, and a second call
+  after a lost output would find nothing to compare with.
+- **A commit to which the local branch once pointed is the session's own.** So a push
+  that takes back a pushed commit passes, and so does one that rewrites it. The command
+  refuses a push only over a commit that the branch never had.
+- **The work items of a stack are pushed from the bottom up, and each pull request gets
+  its new base after the push of its branch.** The command refuses a work item while the
+  one directly below is not pushed, has commits that only this machine has, or has an open
+  pull request with an old base. On GitHub, pushing in the other order closes the pull
+  request of the work item that went ahead, as the consequences say. The base changes after
+  the push, because the first push has to come before the pull request anyway, and one
+  order then serves every call.
 - **Where the setting `pull_request_skill` names a skill, `katai work-item push` pushes
   nothing**, because that skill takes the steps on pull requests. The command prints
   what the skill needs: the branch, the branch below it and the title.
@@ -104,6 +129,21 @@ wait of a git command on the network to the first command that has one.
   same session: a repository on another host would get no pull request from katai.
 - **The removal of the worktrees before the call of the step.** Rejected by the same
   session: a call that the server refuses would already have removed them.
+- **A push with a warning where commits may be of another work item.** Rejected by the
+  owner (2027-01-02): commits that nobody approved would be on the remote before anybody
+  looks.
+- **A refusal of such a push that nothing lifts.** Rejected by the owner (2027-01-02): old
+  copies of the commits in another branch can block a correct one for good.
+- **Leaving out the commits that are gone.** Rejected by the owner (2027-01-02): only a
+  failing test, a reader or the owner would find the loss.
+- **The comparison by `git range-diff`.** Rejected by the session that built the push: with
+  its usual factor it called a changed commit of one line gone, and with the factor 100 it
+  paired two unrelated commits (run with git 2.98.0 on 2027-01-02).
+- **The new base before the push.** Rejected by the same session: where the push then
+  fails, the pull request of the work item that goes ahead shows the commits of the one
+  that it passed.
+- **A second pull request where the first one was closed.** Rejected by the same session:
+  somebody closed it on purpose.
 
 ## Consequences
 
@@ -122,5 +162,21 @@ wait of a git command on the network to the first command that has one.
 - A host can mark a pull request as merged when the branch that it targets holds all of
   its commits. Where that is the branch of another work item, the commits are not in the
   unit's base yet. katai does not take such a work item for merged, and the list says that
-  its code is not on the unit's base. The work item that builds the push tries this on a
-  host.
+  its code is not on the unit's base.
+- GitHub closes a draft pull request whose base holds all of its commits. In a trial on
+  github.com on 2027-01-02, two stacked drafts changed places. With the work item that goes
+  ahead pushed first, both stayed open. With the passed one pushed first, GitHub closed the
+  draft of the one that goes ahead at its next push, did not mark it as merged, and refused
+  a new base for it. GitHub also closed a draft whose only commit was taken back, and it
+  stayed closed after a new commit. That is why the command refuses a branch without a
+  commit of its own. Pull requests that are no drafts were not tried.
+- No host without drafts was at hand. katai knows one by the words "draft pull requests are
+  not supported" in the answer. Where a host says it in other words, the command gives the
+  host's reason and opens nothing.
+- A commit that was squashed into another one is named as gone, and so is one that moved
+  into a work item above. Where git lost its record of a branch, a commit of the session
+  itself counts as one of somebody else, and git refuses that push too.
+- The line on a conflict needs git 2.38. With an older git it is missing.
+- On the pull request of a work item that was passed, the host shows the commits of the
+  one that went ahead until the base changes. Where that change fails, they stay there until
+  the next call.

@@ -233,10 +233,12 @@ katai work-item start --work-unit <work-unit> <work-item> [--from-branch <branch
                                                  --from-branch names the branch from which the new
                                                  one is made: the unit's base, or the branch of
                                                  another work item of the unit
-katai work-item push --work-unit <work-unit> <work-item> [--body-file <path>]
+katai work-item push --work-unit <work-unit> <work-item> [--body-file <path>] [--confirm]
                                                  push its branch and open its draft pull request, or
                                                  give an open one its new base; --body-file names the
-                                                 file with the text of the pull request
+                                                 file with the text of the pull request; --confirm
+                                                 says that the commits which a refused call named as
+                                                 maybe of another work item are of this one
 katai check prepare --work-unit <work-unit> <work-item> [--plan] [--check <check>]...
                                                  write the task of each reader whose check has to run
                                                  and the text that it reads, and print how to start each;
