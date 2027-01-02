@@ -84,8 +84,9 @@ They are no promise for another repository:
   The session or a subagent runs them at any step. They are no steps and move no
   unit.
 - **Each of them except `katai work-item list` writes the event
-  `work_item_activity_recorded` where it did something.** A `push` that hands the
-  work to a skill writes none. The server refuses each of the four for a session that
+  `work_item_activity_recorded` where it did something.** For a `push` that
+  is only the push of the branch. One that hands the work to a skill, or that only opens or
+  changes the pull request, writes none. The server refuses each of the four for a session that
   does not hold the unit ([0022](0022-a-unit-is-held-by-one-session.md)).
 - **The session plans the work** (owner, 2026-12-27). No document says which work
   items run side by side, how many agents there are or when one starts. katai shows
