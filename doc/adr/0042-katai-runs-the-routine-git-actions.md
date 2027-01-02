@@ -54,9 +54,9 @@ wait of a git command on the network to the first command that has one.
   branch twice, and it does not open a second pull request.
 - **A command that fetches, pushes, or opens or changes a pull request says so
   first.** For a fetch and a push it prints that git is running and may need the owner's
-  key, such as the touch of a security key. Then it waits until git ends, and it gives the result or
-  the reason in the same call (owner, 2026-12-31, who picked "Wait, and say so
-  first"). The line stands before the wait, so a session that shows the output of a
+  key, such as the touch of a security key. Then it waits until git ends, and it gives
+  the result or the reason in the same call (owner, 2026-12-31, who picked "Wait, and
+  say so first"). The line stands before the wait, so a session that shows the output of a
   running command shows it to the owner in time. Record
   [0041](0041-each-work-item-has-a-worktree-of-its-own.md) says what happens where a
   developer runs the command.
@@ -82,8 +82,9 @@ wait of a git command on the network to the first command that has one.
   named, where the branch has one with the same changed lines, or with the same time and
   address of the author. git keeps both through an amend, a rebase and a cherry-pick. The
   command also leaves out a merge, a commit that changes nothing, and a commit that another
-  work item has, other than one above. The line stands before the push, because the push moves `origin/<branch>`, and a second call
-  after a lost output would find nothing to compare with.
+  work item has, other than one above. The line stands before the push, because the push
+  moves `origin/<branch>`, and a second call after a lost output would find nothing to
+  compare with.
 - **A commit to which the local branch once pointed is the session's own.** So a push
   that takes back a pushed commit passes, and so does one that rewrites it. The command
   refuses a push only over a commit that the branch never had.
@@ -91,11 +92,11 @@ wait of a git command on the network to the first command that has one.
   its new base after the push of its branch.** The command refuses a work item while the
   one directly below is not pushed, while `origin` lacks a commit that the two branches
   share, and while the one below has an open pull request with an old base. Where `origin`
-  is a fork, each pull request goes into the unit's base, and no order is asked for. Where two work
-  items changed places, pushing in the other order closes the pull request of the one that
-  is now below, on GitHub, as the consequences say. The base changes after
-  the push, because the first push has to come before the pull request anyway, and one
-  order then serves every call.
+  is a fork, each pull request goes into the unit's base, and no order is asked for. Where
+  two work items changed places, pushing in the other order closes the pull request of the
+  one that is now below, on GitHub, as the consequences say. The base changes after the
+  push, because the first push has to come before the pull request anyway, and one order
+  then serves every call.
 - **Where the setting `pull_request_skill` names a skill, `katai work-item push` pushes
   nothing**, because that skill takes the steps on pull requests. The command prints
   what the skill needs: the branch, the base of the pull request, the title, and the file
