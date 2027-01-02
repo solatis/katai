@@ -218,6 +218,36 @@ pub fn is_ancestor(
     Ok(base.as_ref() == Some(ancestor))
 }
 
+/// A commit in the list that `list_commits` returns.
+pub struct ListedCommit {
+    pub commit: CommitId,
+    pub is_merge: bool,
+}
+
+/// Lists the commits that `to` has in its history, `to` among them, and `without` has not,
+/// the oldest first.
+pub fn list_commits(
+    git: &Git,
+    folder: &Path,
+    to: &CommitId,
+    without: &CommitId,
+) -> Result<Vec<ListedCommit>, GitQueryError> {
+    let excluded = format!("^{}", without.as_str());
+    let arguments = ["rev-list", "--reverse", "--parents", to.as_str(), &excluded];
+    let output = git.read_text(folder, &arguments)?;
+    output
+        .lines()
+        .map(|line| {
+            let mut ids = line.split(' ').map(str::to_owned);
+            let commit = CommitId::try_from(ids.next().unwrap_or_default())
+                .map_err(|e| GitQueryError::unexpected_output(folder, &arguments, &e.text))?;
+            // The rest of the line is the parents.
+            let is_merge = ids.count() > 1;
+            Ok(ListedCommit { commit, is_merge })
+        })
+        .collect()
+}
+
 /// Counts the commits that `to` has in its history, `to` among them, and `without` has
 /// not. Where `without` is `None` it counts all of them.
 pub fn count_commits(

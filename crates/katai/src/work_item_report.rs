@@ -26,8 +26,8 @@ use crate::files::{FileError, read_modification_time};
 use crate::git_queries::{
     CommitPatch, OperationInProgress, Worktree, compose_fetch_arguments, count_commits,
     find_fork_point, find_origin_branch_commit, has_commit, is_ancestor, list_commit_patches,
-    list_commits_made_on_branch, origin_branch_reference, read_commit_time, read_worktree_status,
-    select_unmatched_commits, select_worktree_of_branch, shorten_reference,
+    list_commits, list_commits_made_on_branch, origin_branch_reference, read_commit_time,
+    read_worktree_status, select_unmatched_commits, select_worktree_of_branch, shorten_reference,
 };
 use crate::merge_order::MergeOrder;
 use crate::plan_header::PlanHeader;
@@ -106,6 +106,23 @@ pub struct WorkItemReportInput {
     pub definitions: &'static [CheckDefinition],
 }
 
+/// What a session has to look at where katai is not sure which rebase is right. Each list has
+/// the oldest commit first.
+#[derive(Debug, PartialEq, Eq)]
+pub struct RebaseDoubt {
+    /// The commits after the branch point.
+    pub moved: Vec<CommitId>,
+    /// Those of them that are merges. A rebase leaves out what was changed in the merge
+    /// itself, as where somebody solved a conflict.
+    pub merges: Vec<CommitId>,
+    /// The commits that the rebase would carry along although another work item has them.
+    /// Empty where the branch point is no guess, and so is the next list.
+    pub foreign: Vec<(CommitId, Slug)>,
+    /// The commits below the branch point that the unit's base lacks. The rebase leaves them
+    /// out, which is right only where they belong to another work item.
+    pub dropped: Vec<CommitId>,
+}
+
 /// How the branch of a work item stands to its base branch, which is the branch of the work
 /// item below it, or the unit's base branch for the lowest one.
 #[derive(Debug, PartialEq, Eq)]
@@ -134,13 +151,9 @@ pub enum BranchStatus {
         branch_point: BranchPoint,
         /// The branch that `branch_point` is on, or was on before that branch was rewritten.
         branch_below: BranchName,
-        /// The commits that the rebase would carry along although another work item has
-        /// them, the oldest first. Empty where the branch point is no guess, and so is the
-        /// next list.
-        foreign_commits: Vec<(CommitId, Slug)>,
-        /// The commits below the branch point that the unit's base lacks. The rebase leaves
-        /// them out, which is right only where they belong to another work item.
-        dropped_commits: Vec<CommitId>,
+        /// `None` where the rebase from `branch_point` is right. The list prints its command
+        /// only then, because a session runs a finished command without looking.
+        doubt: Option<RebaseDoubt>,
     },
     /// The host merged a work item below, and the clone does not have that merge yet. A
     /// rebase now would lose the code of that one.
@@ -472,7 +485,8 @@ fn read_branch_status(
     //    that it passed in the merge order, so the head alone does not show that the work
     //    item lies there.
     // 4. Where the start is a guess, we look which other work item has the commits after it
-    //    and what lies before it. A session can then see a wrong rebase before it runs it.
+    //    and what lies before it. Where one of the commits is a merge, we name it. The session
+    //    gets these facts in place of a command.
 
     // 1. stop at a merged one
     let (folder, s) = (&i.main_worktree, &i.stack);
@@ -519,7 +533,7 @@ fn read_branch_status(
     let commit_count =
         count_commits(git, folder, &started.head, Some(start)).map_err(WorkItemReportError::Git)?;
 
-    // 4. look at a guess
+    // 4. look at a guess and at merges
     let (mut foreign_commits, mut dropped_commits) = (Vec::new(), Vec::new());
     if branch_point.is_guess {
         let counted = list_commit_patches(git, folder, &started.head, &[start])
@@ -538,13 +552,25 @@ fn read_branch_status(
             foreign_commits,
         });
     }
+    let moved =
+        list_commits(git, folder, &started.head, start).map_err(WorkItemReportError::Git)?;
+    let has_merge = moved.iter().any(|c| c.is_merge);
+    let doubt = (branch_point.is_guess || has_merge).then(|| RebaseDoubt {
+        merges: moved
+            .iter()
+            .filter(|c| c.is_merge)
+            .map(|c| c.commit.clone())
+            .collect(),
+        moved: moved.into_iter().map(|c| c.commit).collect(),
+        foreign: foreign_commits,
+        dropped: dropped_commits,
+    });
     Ok(BranchStatus::NeedsRebase {
         commit_count,
         onto: shorten_reference(&base.reference),
         branch_point,
         branch_below,
-        foreign_commits,
-        dropped_commits,
+        doubt,
     })
 }
 
@@ -799,44 +825,76 @@ fn format_foreign_commits(commits: &[(CommitId, Slug)]) -> String {
 /// The sentence on a branch point that is a guess.
 const GUESS_TEXT: &str = "That commit is a guess, because git's record of the branches does not say for sure where the commits of this work item start.";
 
-/// Returns what the entry of a work item says of the rebase that it needs.
-fn format_rebase(
-    p: &PlannedWorkItemReport,
-    onto: &str,
-    branch_point: &BranchPoint,
-    foreign_commits: &[(CommitId, Slug)],
-    dropped_commits: &[CommitId],
-) -> Vec<String> {
+/// Lists commits, as `9e01d4a, 77b0c12`.
+fn format_commits(commits: &[CommitId]) -> String {
+    let texts: Vec<_> = commits.iter().map(CommitId::abbreviated).collect();
+    texts.join(", ")
+}
+
+/// Returns what the entry of a work item says of a rebase from `branch_point` that may be
+/// wrong.
+fn format_doubt(branch_point: &BranchPoint, d: &RebaseDoubt) -> Vec<String> {
     let mut lines = Vec::new();
     if branch_point.is_guess {
         lines.push(GUESS_TEXT.to_owned());
     }
-    if !foreign_commits.is_empty() {
+    lines.push(if d.moved.is_empty() {
+        "A rebase from there would move no commit.".to_owned()
+    } else {
+        let moved = format_commits(&d.moved);
+        format!("A rebase from there would move these commits: {moved}.")
+    });
+    if !d.foreign.is_empty() {
         lines.push(format!(
-            "The rebase would carry along commits that another work item has: {}.",
-            format_foreign_commits(foreign_commits)
+            "It would carry along commits that another work item has: {}.",
+            format_foreign_commits(&d.foreign)
         ));
     }
-    if !dropped_commits.is_empty() {
-        let dropped: Vec<_> = dropped_commits.iter().map(CommitId::abbreviated).collect();
+    if !d.dropped.is_empty() {
         lines.push(format!(
-            "The rebase would leave out commits that the unit's base lacks, which is right only where another work item has them: {}.",
-            dropped.join(", ")
+            "It would leave out commits that the unit's base lacks, which is right only where another work item has them: {}.",
+            format_commits(&d.dropped)
         ));
     }
-    match &p.worktree {
-        None => lines.push(
-            "No worktree has the branch checked out. `katai work-item start` makes one and prints the rebase.".to_owned(),
-        ),
+    if !d.merges.is_empty() {
+        lines.push(format!(
+            "It would leave out what was changed in a merge itself, such as a solved conflict. These commits are merges: {}.",
+            format_commits(&d.merges)
+        ));
+    }
+    lines
+}
+
+/// Returns what the entry of a work item says of the rebase that it needs: the command where
+/// katai is sure of it, and else what the session has to look at before it writes its own.
+fn format_rebase(
+    p: &PlannedWorkItemReport,
+    onto: &str,
+    branch_point: &BranchPoint,
+    doubt: Option<&RebaseDoubt>,
+) -> Vec<String> {
+    let mut lines = doubt.map_or_else(Vec::new, |d| format_doubt(branch_point, d));
+    match (&p.worktree, doubt) {
         // git refuses a rebase until the open operation is finished or taken back. In a
         // worktree that is behind `origin` the rebase would leave the newer commits out, and a
-        // push would then remove them. The next list prints the rebase.
-        Some(t) if t.operation_in_progress.is_some() || t.is_behind_origin => {}
-        Some(t) => {
+        // push would then remove them. The next list says how to go on.
+        (Some(t), _) if t.operation_in_progress.is_some() || t.is_behind_origin => {}
+        (_, Some(_)) => lines.push(format!(
+            "So katai gives no command for it. Look at these commits first, and then move exactly those of this work item onto `{onto}`."
+        )),
+        (None, None) => lines.push(
+            "No worktree has the branch checked out. `katai work-item start` makes one and prints the rebase.".to_owned(),
+        ),
+        (Some(t), None) => {
             let arguments = ["rebase", "--onto", onto, branch_point.commit.as_str()];
             lines.push("To move it:".to_owned());
             lines.push(format_git_command(&t.path, &arguments));
         }
+    }
+    if doubt.is_some() && p.worktree.is_none() {
+        lines.push(
+            "No worktree has the branch checked out. `katai work-item start` makes one.".to_owned(),
+        );
     }
     lines
 }
@@ -923,8 +981,7 @@ fn format_branch(
             commit_count,
             onto,
             branch_point,
-            foreign_commits,
-            dropped_commits,
+            doubt,
             ..
         } => {
             let count = format_commit_count(*commit_count);
@@ -932,7 +989,7 @@ fn format_branch(
             let first = format!(
                 "The branch `{branch}` has {count} on {start}, which is not the head of `{onto}`."
             );
-            let rebase = format_rebase(p, onto, branch_point, foreign_commits, dropped_commits);
+            let rebase = format_rebase(p, onto, branch_point, doubt.as_ref());
             std::iter::once(first).chain(rebase).collect()
         }
         BranchStatus::BaseNotFetched { base } => {

@@ -329,13 +329,34 @@ const REBASE_ROWS: &[SceneRow] = &[
             let [first, second] = lower
                 .each_ref()
                 .map(|c| format!("{} of `a`", c.abbreviated()));
+            let entry = s.read_entry("b");
             expect_in(
-                &s.read_entry("b"),
+                &entry,
                 &[
                     GUESS,
                     &format!("carry along commits that another work item has: {first}, {second}."),
+                    "move exactly those of this work item onto `low`.",
                 ],
             );
+            assert_eq!(find_commands(&entry), Vec::<Vec<String>>::new());
+        },
+    },
+    SceneRow {
+        name: "the branch below was rewritten, and a commit of the work item is a merge",
+        run: |s| {
+            s.start_stack();
+            let own = s.head_of("up");
+            s.git_in_worktree(&["switch", "-q", "-c", "side", "up~1"]);
+            let side = commit_file(&s.git, &s.worktree, "side.rs", "fn side() {}\n");
+            s.git_in_worktree(&["switch", "-q", "up"]);
+            s.git_in_worktree(&["merge", "-q", "--no-ff", "-m", "merge", "side"]);
+            let merge = s.head_of("up");
+            s.rewrite_low();
+            let entry = s.read_entry("b");
+            let merges = format!("These commits are merges: {}.", merge.abbreviated());
+            expect_in(&entry, &[&merges, own.abbreviated(), side.abbreviated()]);
+            expect_not_in(&entry, &[GUESS]);
+            assert_eq!(find_commands(&entry), Vec::<Vec<String>>::new());
         },
     },
     SceneRow {

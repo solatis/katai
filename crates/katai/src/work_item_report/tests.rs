@@ -324,8 +324,9 @@ impl UnitRepository {
     }
 
     /// Runs the rebase that the entry of the work item prints, and holds the branch after it
-    /// against the model. Where that rebase would be wrong, the entry has to call it a guess
-    /// and to name each commit that it gets wrong, and the right one runs in its place.
+    /// against the model. Where the entry prints none because its base is a guess, the right
+    /// one runs, and the entry has to name each commit that a rebase from that base gets
+    /// wrong.
     fn rebase(&self, work_item: usize) -> Result<(), TestCaseError> {
         let (branch, base) = (name_branch(work_item), self.base_reference(work_item));
         // The list prints a rebase only for a branch that a worktree has.
@@ -358,7 +359,8 @@ impl UnitRepository {
                 ..
             } => {
                 prop_assert_eq!(onto, &base);
-                prop_assert_eq!(commands.len(), 1, "{}", entry);
+                let expected = usize::from(!branch_point.is_guess);
+                prop_assert_eq!(commands.len(), expected, "{}", entry);
                 (branch_point.commit.clone(), *commit_count)
             }
             status => return Err(TestCaseError::fail(format!("{branch} {status:?}"))),
@@ -366,14 +368,14 @@ impl UnitRepository {
         let own = self.own_subjects(work_item);
         let moved = self.list_subjects(&format!("{}..{branch}", start.as_str()));
         prop_assert_eq!(usize::try_from(commit_count).unwrap(), moved.len());
-        if moved.iter().map(|(_, s)| s).eq(own.iter()) {
-            for command in &commands {
-                // The first word is `git`.
-                let words: Vec<&str> = command[1..].iter().map(String::as_str).collect();
-                self.run(&words);
-            }
-        } else {
+        if !moved.iter().map(|(_, s)| s).eq(own.iter()) {
             self.check_wrong_commits_are_named(work_item, &moved, &entry)?;
+        }
+        if let [command] = &commands[..] {
+            // The first word is `git`.
+            let words: Vec<&str> = command[1..].iter().map(String::as_str).collect();
+            self.run(&words);
+        } else {
             let start = format!("{branch}~{}", own.len());
             self.run(&["rebase", "-q", "--onto", &base, &start]);
         }

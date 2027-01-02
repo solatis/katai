@@ -765,8 +765,8 @@ fn read_and_format_task(
     let report = read_work_item_report(git, i, w)?;
     let branch = &c.header.branch;
     let (point, cut_from) = match report.planned.as_ref().map(|p| &p.branch_status) {
-        // The entry of the work item stands in the same task, and prints the rebase from this
-        // commit. After a change of the merge order `find_branch_point` can give another one.
+        // The entry of the work item stands in the same task, and names this commit as the
+        // start. After a change of the merge order `find_branch_point` can give another one.
         Some(
             BranchStatus::NoRebaseNeeded {
                 branch_point,

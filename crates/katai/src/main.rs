@@ -322,8 +322,9 @@ enum WorkItemCommand {
     /// Prints where each work item of a unit stands, in the order in which they are
     /// merged: what it needs, its branch with its commits, what is not committed, its
     /// checks and its pull request. Where a branch has to move, it prints the rebase
-    /// that moves it. It also says which lines `Base:` and `Needs:` of the plans do not
-    /// fit together. The command reads the plans, git and the code host at each call, and
+    /// that moves it, or what to look at first where it is not sure which rebase is
+    /// right. It also says which lines `Base:` and `Needs:` of the plans do not fit
+    /// together. The command reads the plans, git and the code host at each call, and
     /// prints the rest where the host gives no answer. It changes nothing, and each
     /// session of a coding agent can run it.
     List {
