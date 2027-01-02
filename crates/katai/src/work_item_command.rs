@@ -1,5 +1,6 @@
 //! What the commands `katai work-item list` and `katai work-item start` do between the
-//! command line and their output.
+//! command line and their output. The module `push` has the third one, `katai work-item push`,
+//! which uses several functions of this file.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -45,6 +46,7 @@ use crate::work_item_report::{
     format_work_item_report, read_work_item_report,
 };
 
+pub mod push;
 #[cfg(test)]
 mod tests;
 

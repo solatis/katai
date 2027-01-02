@@ -30,8 +30,8 @@ use crate::checks_report::{
 };
 use crate::client::ClientError;
 use crate::command_context::{
-    CommandContext, CommandInput, check_session_holds_unit, load_command_context,
-    read_work_item_stack, read_work_items_and_plans, report_activity,
+    CommandContext, CommandInput, check_session_holds_unit, format_operation_in_progress,
+    load_command_context, read_work_item_stack, read_work_items_and_plans, report_activity,
 };
 use crate::commit_id::CommitId;
 use crate::event::{CheckFindingCounts, WorkItemActivity};
@@ -157,11 +157,7 @@ impl fmt::Display for CheckCommandError {
                 join_paths(files)
             ),
             Self::OperationInProgress { operation, files } => {
-                write!(
-                    f,
-                    "a {} is in progress in the worktree of the work item, so its branch does not hold the finished change. Finish or abort it first",
-                    operation.git_subcommand()
-                )?;
+                f.write_str(&format_operation_in_progress(*operation))?;
                 if files.is_empty() {
                     Ok(())
                 } else {

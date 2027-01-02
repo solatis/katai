@@ -38,7 +38,7 @@ fn find_entry(text: &str, slug: &str) -> String {
 }
 
 /// Checks that `text` has each of `expected`.
-fn expect_in(text: &str, expected: &[&str]) {
+pub(super) fn expect_in(text: &str, expected: &[&str]) {
     for e in expected {
         assert!(text.contains(e), "`{e}` is not in:\n{text}");
     }
@@ -90,7 +90,7 @@ impl Scene {
 
     /// Writes the plans of `a` with the branch `low`, and of `b` with the branch `up` on top
     /// of it, and approves both. `b` needs `a`. The branches do not exist yet.
-    fn plan_stack(&self) {
+    pub(super) fn plan_stack(&self) {
         self.write_plan_with_needs("a", "low", "main", "none");
         self.write_plan_with_needs("b", "up", "low", "a");
         self.set_status("a", WorkItemStatus::Approved);
@@ -99,7 +99,7 @@ impl Scene {
 
     /// Does what `plan_stack` does, makes both branches as `make_stacked_branches` has them,
     /// and returns the commits of `a`.
-    fn start_stack(&self) -> [CommitId; 2] {
+    pub(super) fn start_stack(&self) -> [CommitId; 2] {
         self.plan_stack();
         make_stacked_branches(self)
     }
@@ -651,7 +651,7 @@ fn each_state_has_its_entry() {
 }
 
 /// Returns an open pull request into `base` with the checks `checks`.
-fn open_pull_request(base: &str, checks: ChecksState) -> PullRequest {
+pub(super) fn open_pull_request(base: &str, checks: ChecksState) -> PullRequest {
     PullRequest {
         state: PullRequestState::Open,
         checks,
@@ -663,7 +663,7 @@ fn open_pull_request(base: &str, checks: ChecksState) -> PullRequest {
 
 /// Returns a pull request that was merged into `base` as `commit`, `minutes` after the unit
 /// started.
-fn merged_pull_request(base: &str, commit: &CommitId, minutes: i64) -> PullRequest {
+pub(super) fn merged_pull_request(base: &str, commit: &CommitId, minutes: i64) -> PullRequest {
     PullRequest {
         state: PullRequestState::Merged,
         merged_at: Some(a_time() + SignedDuration::from_mins(minutes)),
@@ -1188,6 +1188,20 @@ const START_ROWS: &[SceneRow] = &[
     },
 ];
 
+/// Writes the hook `name` of git, which runs the shell commands `script`, into the folder
+/// `hooks` of `folder`.
+pub(super) fn write_hook(folder: &Path, name: &str, script: &str) {
+    let hook = format!("hooks/{name}");
+    write_file(folder, &hook, &format!("#!/bin/sh\n{script}\n"));
+    // On Windows a file has no such mode, and git runs every hook that is there.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = fs::Permissions::from_mode(0o755);
+        fs::set_permissions(folder.join(hook), mode).unwrap();
+    }
+}
+
 /// The rows on what happens while `katai work-item start` fetches, and on a fetch that fails.
 const FETCH_ROWS: &[SceneRow] = &[
     SceneRow {
@@ -1266,15 +1280,7 @@ const FETCH_ROWS: &[SceneRow] = &[
         name: "the hook that git runs after it made the worktree fails",
         run: |s| {
             s.plan_stack();
-            let hook = "hooks/post-checkout";
-            write_file(&s.main, hook, "#!/bin/sh\nexit 1\n");
-            // On Windows a file has no such mode, and git runs every hook that is there.
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt as _;
-                let mode = fs::Permissions::from_mode(0o755);
-                fs::set_permissions(s.main.join(hook), mode).unwrap();
-            }
+            write_hook(&s.main, "post-checkout", "exit 1");
             let folder = s.main.join("hooks");
             let folder = folder.to_str().unwrap();
             run_git(&s.git, &s.main, &["config", "core.hooksPath", folder]);
@@ -1284,11 +1290,11 @@ const FETCH_ROWS: &[SceneRow] = &[
     },
 ];
 
-fn slug(text: &str) -> Slug {
+pub(super) fn slug(text: &str) -> Slug {
     Slug::parse(text).unwrap()
 }
 
-fn branch(text: &str) -> BranchName {
+pub(super) fn branch(text: &str) -> BranchName {
     BranchName::parse(text).unwrap()
 }
 

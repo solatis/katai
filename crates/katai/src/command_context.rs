@@ -1,7 +1,8 @@
 //! What a command that acts for a session reads before its own work: the
 //! session, the repository, the server, the settings and git. Also what several of
 //! these commands need: the question whether the session holds the unit, the report of
-//! what happened to a work item, and the work items with the base branch of the unit.
+//! what happened to a work item, the sentence on an operation of git that is not finished,
+//! and the work items with the base branch of the unit.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -18,7 +19,7 @@ use crate::client::{
 use crate::event::{WorkItem, WorkItemActivity, WorkItemActivityRecorded};
 use crate::files::KataiPaths;
 use crate::git_queries::{
-    WorkUnitBaseBranch, find_local_branch_commit, find_origin_branch_commit,
+    OperationInProgress, WorkUnitBaseBranch, find_local_branch_commit, find_origin_branch_commit,
     local_branch_reference, origin_branch_reference,
 };
 use crate::plan_header::PlanHeader;
@@ -125,6 +126,15 @@ pub fn report_activity(
         },
     };
     report_work_item_activity(&cx.server, &r, &cx.caller)
+}
+
+/// Returns why a command stops where `operation` is not finished in the worktree of a work
+/// item, without a full stop at the end.
+pub fn format_operation_in_progress(operation: OperationInProgress) -> String {
+    format!(
+        "a {} is in progress in the worktree of the work item, so its branch does not hold the finished change. Finish or abort it first",
+        operation.git_subcommand()
+    )
 }
 
 /// Asks the server for the work items of the unit `work_unit_number`, and reads the headers

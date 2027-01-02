@@ -132,6 +132,7 @@ use crate::step_command::{
     CONFIG_OPTION, HOME_OPTION, StepCommandError, parse_step_options, run_step_command,
 };
 use crate::word_enum::WordEnum;
+use crate::work_item_command::push::{PushWorkItemCall, push_work_item};
 use crate::work_item_command::{StartWorkItemCall, list_work_items, start_work_item};
 use crate::work_unit_change::format_work_unit_changes;
 
@@ -354,6 +355,21 @@ enum WorkItemCommand {
         /// changes nothing where the branch of the work item exists.
         #[arg(long, value_name = "BRANCH", value_parser = parse_branch_name)]
         from_branch: Option<BranchName>,
+    },
+    /// Pushes the branch of a work item to `origin`, also where the branch was rewritten. It
+    /// prints the commit that is there afterwards, and a call that finds nothing to do
+    /// changes nothing. It says on standard error before it waits for git, because git may
+    /// wait for the owner's key. It pushes nothing where the plan is not approved, where the
+    /// work item is merged or its pull request closed, and where a rebase or another
+    /// operation of git is not finished in its worktree. It runs for the session that holds
+    /// the unit, and for the subagents of that session.
+    Push {
+        /// The number of the unit that the work item is in.
+        #[arg(long)]
+        work_unit: u32,
+        /// The slug of the work item, as `katai work-unit list` prints it.
+        #[arg(value_parser = parse_slug)]
+        work_item: Slug,
     },
     /// Corrects a wrong status of a work item, and prints each state that it
     /// changed. A session runs it only where the owner said so in words, and never
@@ -892,6 +908,25 @@ fn start_work_item_and_print_task(
     Ok(())
 }
 
+/// Runs `katai work-item push` with the folders that `o` names, and prints what it did. The
+/// lines on the waits for git and the warnings go to standard error. Fails as
+/// `read_session_and_paths` and `push_work_item` do.
+fn push_and_print_work_item(
+    o: RawPathOverrides,
+    c: &PushWorkItemCall,
+) -> Result<(), Box<dyn Error>> {
+    let (caller, f) = read_session_and_paths(o)?;
+    let input = CommandInput {
+        paths: &f,
+        folder: &env::current_dir()?,
+        caller,
+    };
+    let output = push_work_item(&input, CHECKS, c, |line| eprintln!("{line}"))?;
+    println!("{}", output.text);
+    print_warnings(&output.warnings);
+    Ok(())
+}
+
 /// Returns the line that `katai settings set` prints for the change `c`: the
 /// setting with its new value and what it was before, as
 /// `merge_style: "squash" (was "merge-commit")`, `(was not set)`,
@@ -1344,6 +1379,16 @@ fn main() -> ExitCode {
                 from_branch,
             };
             start_work_item_and_print_task(o, &call).map(succeeded)
+        }
+        Command::WorkItem(WorkItemCommand::Push {
+            work_unit,
+            work_item,
+        }) => {
+            let call = PushWorkItemCall {
+                work_unit_number: work_unit,
+                work_item,
+            };
+            push_and_print_work_item(o, &call).map(succeeded)
         }
         Command::WorkItem(WorkItemCommand::SetStatus {
             work_unit,

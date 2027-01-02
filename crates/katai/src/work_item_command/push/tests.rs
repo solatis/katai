@@ -1,0 +1,351 @@
+//! The tests of `katai work-item push`. Each runs on a scratch repository of the real `git`,
+//! whose `origin` is a bare repository, and against a real server. Only the pull requests are
+//! handed in, because each run would otherwise open, merge and close some on a real host.
+
+use super::*;
+use crate::check_command::tests::{CHECKS_OF_TESTS, Scene, SceneRow, commit_file, run_rows};
+use crate::code_host::PullRequestReadError;
+use crate::command_context::read_work_items_and_plans;
+use crate::event::WorkItemStatus;
+use crate::git_queries::find_commit;
+use crate::repository_location::tests::{fail_git, run_git};
+use crate::repository_state::{ChecksState, PullRequest};
+use crate::stage_calls::tests::log_lines;
+use crate::typed_key::TextSerializable as _;
+use crate::work_item_command::read_report_input;
+use crate::work_item_command::tests::{
+    branch, expect_in, merged_pull_request, open_pull_request, slug, write_hook,
+};
+
+/// What the host answers where somebody asks it for a pull request.
+enum HostAnswer<'a> {
+    /// It has these pull requests, each with its branch.
+    PullRequests(&'a [(&'a str, PullRequest)]),
+    /// katai cannot ask it.
+    Unreadable,
+}
+
+impl HostAnswer<'_> {
+    fn read(&self, branch: &BranchName) -> Result<Option<PullRequest>, PullRequestReadError> {
+        match self {
+            Self::PullRequests(all) => {
+                let found = all.iter().find(|(name, _)| *name == branch.to_string());
+                Ok(found.map(|(_, p)| p.clone()))
+            }
+            Self::Unreadable => Err(PullRequestReadError::NoRemoteRepository),
+        }
+    }
+}
+
+/// The host has no pull request.
+const NO_PULL_REQUEST: HostAnswer = HostAnswer::PullRequests(&[]);
+
+impl Scene {
+    fn push_call(&self, slug: &str) -> PushWorkItemCall {
+        PushWorkItemCall {
+            work_unit_number: self.unit.number,
+            work_item: Slug::parse(slug).unwrap(),
+        }
+    }
+
+    /// Pushes the work item of `c` as the session that holds the unit, where the host answers
+    /// with `host`.
+    fn push_as_called(
+        &self,
+        c: &PushWorkItemCall,
+        host: &HostAnswer,
+        report_line: impl Fn(&str),
+    ) -> Result<BranchPushOutcome, PushWorkItemError> {
+        let i = self.input_of("s1");
+        let cx = load_command_context(&i).unwrap();
+        let data_folder = self.paths.data_folder();
+        let read = |branch: &BranchName, _| host.read(branch);
+        let number = self.unit.number;
+        let input = read_report_input(&cx, data_folder, CHECKS_OF_TESTS, number, read).unwrap();
+        let (w, h) = find_work_item_and_plan(&input, number, &c.work_item).unwrap();
+        check_and_push_branch(&cx, i.folder, &input, (&w, &h), c, report_line)
+    }
+
+    /// Pushes `slug`, checks that nothing went wrong, and returns what happened.
+    fn push(&self, slug: &str, host: &HostAnswer) -> BranchPushOutcome {
+        let o = self
+            .push_as_called(&self.push_call(slug), host, |_| ())
+            .unwrap();
+        assert_eq!(o.warnings, Vec::<String>::new());
+        o
+    }
+
+    fn origin_folder(&self) -> PathBuf {
+        self.main.with_file_name("origin.git")
+    }
+
+    /// Returns the commit of `branch` on the remote itself, or `None` where it has none.
+    fn find_remote_commit(&self, branch: &str) -> Option<CommitId> {
+        let reference = format!("refs/heads/{branch}");
+        find_commit(&self.git, &self.origin_folder(), &reference).unwrap()
+    }
+
+    /// Returns what a push that is refused must leave as it is: the branches of the remote with
+    /// their commits, and the log of the unit.
+    fn read_all_that_push_changes(&self) -> (String, Vec<String>) {
+        let list = ["for-each-ref", "refs/heads"];
+        let branches = self.git.read_text(&self.origin_folder(), &list).unwrap();
+        (branches, log_lines(self.paths.data_folder(), &self.unit))
+    }
+
+    /// Makes the call `c`, checks that it fails and changes nothing, and returns its error.
+    fn fail_push(&self, c: &PushWorkItemCall, host: &HostAnswer) -> PushWorkItemError {
+        let before = self.read_all_that_push_changes();
+        let e = self.push_as_called(c, host, |_| ()).unwrap_err();
+        assert_eq!(self.read_all_that_push_changes(), before);
+        e
+    }
+
+    /// Checks that a push of `slug` is refused for `expected`.
+    fn expect_push_refusal(&self, slug: &str, host: &HostAnswer, expected: &PushWorkItemRefusal) {
+        match self.fail_push(&self.push_call(slug), host) {
+            PushWorkItemError::Refused(r) => assert_eq!(r, *expected),
+            e => panic!("{e:?}"),
+        }
+    }
+
+    /// Makes the whole call of the command as the session `session`, checks that it fails and
+    /// changes nothing, and returns its error. It reads no pull request, because `origin` is a
+    /// folder.
+    fn fail_command(&self, session: &str, slug: &str) -> PushWorkItemError {
+        let before = self.read_all_that_push_changes();
+        let i = self.input_of(session);
+        let e = push_work_item(&i, CHECKS_OF_TESTS, &self.push_call(slug), |_| ()).unwrap_err();
+        assert_eq!(self.read_all_that_push_changes(), before);
+        e
+    }
+
+    /// Checks that a push of `a` fails with the words of a hook, which are `a reason` and
+    /// `one more`.
+    fn expect_words_of_hook(&self) {
+        let e = self.fail_push(&self.push_call("a"), &NO_PULL_REQUEST);
+        assert!(matches!(e, PushWorkItemError::Push { .. }), "{e:?}");
+        expect_in(
+            &e.to_string(),
+            &["git did not push: ", "a reason; ", "one more"],
+        );
+        assert_eq!(e.to_string().lines().count(), 1);
+    }
+}
+
+/// The shell commands of a hook that refuses a push.
+const REFUSING_HOOK: &str = "echo 'a reason' >&2\necho 'one more' >&2\nexit 1";
+
+/// The rows on a push that goes through.
+const PUSH_ROWS: &[SceneRow] = &[
+    SceneRow {
+        name: "a first push, a second call and a new commit",
+        run: |s| {
+            let [_, low] = s.start_stack();
+            let o = s.push("a", &NO_PULL_REQUEST);
+            assert!(o.was_pushed);
+            assert_eq!(s.find_remote_commit("low"), Some(low.clone()));
+            let pushed = |commit| WorkItemActivity::Pushed {
+                commit,
+                findings: None,
+            };
+            assert_eq!(s.activities(), [pushed(low.clone())]);
+
+            let lines = std::cell::RefCell::new(Vec::new());
+            let o = s
+                .push_as_called(&s.push_call("a"), &NO_PULL_REQUEST, |line| {
+                    lines.borrow_mut().push(line.to_owned());
+                })
+                .unwrap();
+            assert!(!o.was_pushed);
+            assert_eq!(s.activities(), [pushed(low.clone())]);
+            let [line] = &lines.into_inner()[..] else {
+                panic!("the call waits once, for the fetch");
+            };
+            expect_in(line, &["git fetches `low`"]);
+
+            s.git_in_worktree(&["switch", "-q", "low"]);
+            let next = commit_file(&s.git, &s.worktree, "low-3.rs", "fn low() {}\n");
+            assert!(s.push("a", &NO_PULL_REQUEST).was_pushed);
+            assert_eq!(s.find_remote_commit("low"), Some(next.clone()));
+            assert_eq!(s.activities(), [pushed(low), pushed(next)]);
+        },
+    },
+    SceneRow {
+        name: "a reviewed work item is rebased and pushed",
+        run: |s| {
+            s.start_stack();
+            s.push("a", &NO_PULL_REQUEST);
+            s.set_status("a", WorkItemStatus::Reviewed);
+            s.push_to_main("other.rs", "low");
+            s.git_in_worktree(&["rebase", "-q", "origin/main"]);
+            let host = [("low", open_pull_request("main", ChecksState::Passed))];
+            assert!(s.push("a", &HostAnswer::PullRequests(&host)).was_pushed);
+            assert_eq!(s.find_remote_commit("low"), Some(s.head_of("low")));
+            let cx = load_command_context(&s.input_of("s1")).unwrap();
+            let (unit, _) = read_work_items_and_plans(&cx, s.unit.number).unwrap();
+            let status = unit.work_items.iter().find(|w| w.slug == slug("a"));
+            assert_eq!(status.unwrap().status, Some(WorkItemStatus::Reviewed));
+        },
+    },
+    SceneRow {
+        name: "the session took a pushed commit back",
+        run: |s| {
+            let [first, _] = s.start_stack();
+            s.push("a", &NO_PULL_REQUEST);
+            s.git_in_worktree(&["switch", "-q", "low"]);
+            s.git_in_worktree(&["reset", "-q", "--hard", "low~1"]);
+            s.push("a", &NO_PULL_REQUEST);
+            assert_eq!(s.find_remote_commit("low"), Some(first));
+        },
+    },
+    SceneRow {
+        name: "somebody deleted the branch on the remote, and the host cannot be asked",
+        run: |s| {
+            let [_, low] = s.start_stack();
+            s.push("a", &HostAnswer::Unreadable);
+            run_git(&s.git, &s.origin_folder(), &["branch", "-D", "low"]);
+            assert!(s.push("a", &HostAnswer::Unreadable).was_pushed);
+            assert_eq!(s.find_remote_commit("low"), Some(low));
+        },
+    },
+    SceneRow {
+        name: "a clone of one branch pushes twice",
+        run: |s| {
+            s.start_stack();
+            let setting = "+refs/heads/main:refs/remotes/origin/main";
+            run_git(&s.git, &s.main, &["config", "remote.origin.fetch", setting]);
+            s.push("a", &NO_PULL_REQUEST);
+            s.git_in_worktree(&["switch", "-q", "low"]);
+            s.git_in_worktree(&["commit", "-q", "--amend", "-m", "once more"]);
+            s.push("a", &NO_PULL_REQUEST);
+            assert_eq!(s.find_remote_commit("low"), Some(s.head_of("low")));
+        },
+    },
+];
+
+/// The rows on a push that fails.
+const PUSH_FAILURE_ROWS: &[SceneRow] = &[
+    SceneRow {
+        name: "the plan is not approved",
+        run: |s| {
+            s.start_stack();
+            s.set_status("a", WorkItemStatus::Draft);
+            let expected = PlanNotApproved {
+                work_item: slug("a"),
+                status: Some(WorkItemStatus::Draft),
+            };
+            match s.fail_command("s1", "a") {
+                PushWorkItemError::Refused(PushWorkItemRefusal::PlanNotApproved(e)) => {
+                    assert_eq!(e, expected);
+                }
+                e => panic!("{e:?}"),
+            }
+            s.set_status("a", WorkItemStatus::Approved);
+            let i = s.input_of("s1");
+            let output = push_work_item(&i, CHECKS_OF_TESTS, &s.push_call("a"), |_| ()).unwrap();
+            let line = format!("Pushed `low` at {}.", s.head_of("low").abbreviated());
+            expect_in(&output.text, &[&line]);
+        },
+    },
+    SceneRow {
+        name: "another session holds the unit, or the branch is not there",
+        run: |s| {
+            s.plan_stack();
+            let e = s.fail_command("s2", "a");
+            assert!(matches!(e, PushWorkItemError::Other(_)), "{e:?}");
+            expect_in(&e.to_string(), &["s1"]);
+            let refusal = PushWorkItemRefusal::NoBranch {
+                branch: branch("low"),
+            };
+            s.expect_push_refusal("a", &NO_PULL_REQUEST, &refusal);
+        },
+    },
+    SceneRow {
+        name: "the pull request is merged or closed, or the status says that it is merged",
+        run: |s| {
+            s.start_stack();
+            let merged = PushWorkItemRefusal::WorkItemMerged {
+                work_item: slug("a"),
+            };
+            let host = [("low", merged_pull_request("main", &s.base, 1))];
+            s.expect_push_refusal("a", &HostAnswer::PullRequests(&host), &merged);
+            let closed = PullRequest {
+                state: PullRequestState::Closed,
+                ..open_pull_request("main", ChecksState::Passed)
+            };
+            let refusal = PushWorkItemRefusal::PullRequestClosed {
+                branch: branch("low"),
+            };
+            let host = [("low", closed)];
+            s.expect_push_refusal("a", &HostAnswer::PullRequests(&host), &refusal);
+            s.set_status("a", WorkItemStatus::Merged);
+            s.expect_push_refusal("a", &NO_PULL_REQUEST, &merged);
+        },
+    },
+    SceneRow {
+        name: "a rebase is open",
+        run: |s| {
+            s.write_plan_with_needs("a", "feed-a", "main", "none");
+            s.set_status("a", WorkItemStatus::Approved);
+            fail_git(&s.git, &s.worktree, &["rebase", "origin/feed-b"]);
+            let e = s.fail_push(&s.push_call("a"), &NO_PULL_REQUEST);
+            let PushWorkItemError::Refused(PushWorkItemRefusal::OperationInProgress {
+                operation,
+                ..
+            }) = e
+            else {
+                panic!("{e:?}");
+            };
+            assert_eq!(operation, OperationInProgress::Rebase);
+        },
+    },
+    SceneRow {
+        name: "a hook on this machine refuses",
+        run: |s| {
+            s.start_stack();
+            write_hook(&s.main, "pre-push", REFUSING_HOOK);
+            let folder = s.main.join("hooks");
+            let folder = folder.to_str().unwrap();
+            run_git(&s.git, &s.main, &["config", "core.hooksPath", folder]);
+            s.expect_words_of_hook();
+        },
+    },
+    SceneRow {
+        name: "a hook of the remote refuses",
+        run: |s| {
+            s.start_stack();
+            write_hook(&s.origin_folder(), "pre-receive", REFUSING_HOOK);
+            s.expect_words_of_hook();
+        },
+    },
+    SceneRow {
+        name: "somebody else pushes while the command waits for its own push",
+        run: |s| {
+            s.start_stack();
+            s.git_in_worktree(&["switch", "-q", "--detach", "low"]);
+            let other = commit_file(&s.git, &s.worktree, "host.rs", "fn host() {}\n");
+            // A bare repository beside the clone stands for the one of somebody else.
+            let url = s.origin_folder();
+            let url = url.to_str().unwrap();
+            let report_line = |line: &str| {
+                if line.contains("git pushes") {
+                    let refspec = format!("{}:refs/heads/low", other.as_str());
+                    run_git(&s.git, &s.worktree, &["push", "-q", url, &refspec]);
+                }
+            };
+            let e = s
+                .push_as_called(&s.push_call("a"), &NO_PULL_REQUEST, report_line)
+                .unwrap_err();
+            assert!(matches!(e, PushWorkItemError::Push { .. }), "{e:?}");
+            expect_in(&e.to_string(), &["low -> low"]);
+            assert_eq!(s.find_remote_commit("low"), Some(other));
+            assert_eq!(s.activities(), []);
+        },
+    },
+];
+
+#[test]
+fn a_push_brings_the_branch_to_the_remote_or_changes_nothing() {
+    run_rows(&[PUSH_ROWS, PUSH_FAILURE_ROWS]);
+}
