@@ -8,7 +8,9 @@ use super::{
     BranchFetchError, PlanNotApproved, check_plan_approved, fetch_branch, find_work_item_and_plan,
     read_report_input_from_host,
 };
+use crate::branch_points::find_branch_tip;
 use crate::checks::{CheckDefinition, count_findings};
+use crate::code_host::PullRequestReadError;
 use crate::command_context::{
     CommandContext, CommandInput, check_session_holds_unit, format_operation_in_progress,
     load_command_context, report_activity,
@@ -16,14 +18,17 @@ use crate::command_context::{
 use crate::commit_id::CommitId;
 use crate::event::{WorkItem, WorkItemActivity};
 use crate::git_queries::{
-    OperationInProgress, find_local_branch_commit, find_origin_branch_commit,
-    list_commits_never_on_branch, local_branch_reference, origin_branch_reference,
+    OperationInProgress, find_local_branch_commit, find_merge_base, find_origin_branch_commit,
+    is_ancestor, list_commits_never_on_branch, local_branch_reference, origin_branch_reference,
 };
 use crate::plan_header::PlanHeader;
 use crate::programs::{Git, ProgramExecutionError, escape_control_characters};
 use crate::repository_state::{BranchName, PullRequestState};
 use crate::slug::Slug;
-use crate::work_item_report::{WorkItemReportInput, format_commits, read_work_item_report};
+use crate::work_item_report::{
+    BranchStatus, WorkItemReportInput, find_other_work_item_commits, format_commits,
+    read_work_item_report,
+};
 
 #[cfg(test)]
 mod tests;
@@ -53,6 +58,28 @@ pub enum PushWorkItemRefusal {
         operation: OperationInProgress,
         worktree: PathBuf,
     },
+    /// The host merged a work item into `base`, and the clone does not have that merge.
+    BaseNotFetched {
+        base: BranchName,
+    },
+    /// `lower` has to be pushed first.
+    LowerWorkItemNotPushed {
+        lower: Slug,
+    },
+    /// The pull request of `lower` has to get the base `base` first.
+    LowerPullRequestHasOldBase {
+        lower: Slug,
+        base: BranchName,
+    },
+    /// The branch holds commits of `other`, which is merged or not below it.
+    OtherWorkItemInBranch {
+        other: Slug,
+    },
+    /// The branch has no commit that `base`, the base of its pull request, has not.
+    NoOwnCommits {
+        branch: BranchName,
+        base: BranchName,
+    },
 }
 
 impl fmt::Display for PushWorkItemRefusal {
@@ -79,6 +106,21 @@ impl fmt::Display for PushWorkItemRefusal {
                 "{}. The worktree is {}",
                 format_operation_in_progress(*operation),
                 worktree.display()
+            ),
+            Self::BaseNotFetched { base } => format!(
+                "the host merged a work item into `{base}`, and this clone does not have that merge yet. `katai work-item list` prints how to fetch it"
+            ),
+            Self::LowerWorkItemNotPushed { lower } => format!(
+                "`{lower}` lies below it, and `origin` does not have the commits of that one yet. Push `{lower}` first"
+            ),
+            Self::LowerPullRequestHasOldBase { lower, base } => format!(
+                "the pull request of `{lower}`, which lies below it, does not go into `{base}` yet. Push `{lower}` first"
+            ),
+            Self::OtherWorkItemInBranch { other } => format!(
+                "the pull request would show commits of `{other}`, which the branch still holds. `katai work-item list` says where the branch has to lie"
+            ),
+            Self::NoOwnCommits { branch, base } => format!(
+                "`{branch}` has no commit that `{base}` lacks. A host opens no pull request for it, and GitHub closes an open one"
             ),
         };
         f.write_str(&escape_control_characters(&text))
@@ -210,6 +252,114 @@ fn check_remote_commits(
     ))
 }
 
+/// Says whether the repository of `origin` is a fork of the one that takes the pull requests.
+fn is_origin_fork(i: &WorkItemReportInput) -> bool {
+    i.unreadable_pull_requests
+        .values()
+        .any(|e| matches!(e, PullRequestReadError::OriginIsFork { .. }))
+}
+
+/// Returns the work item whose branch the line `Base:` of `h` names, where that one is not
+/// merged into the unit's base.
+fn find_lower_work_item<'a>(
+    i: &'a WorkItemReportInput,
+    h: &PlanHeader,
+) -> Option<(&'a Slug, &'a PlanHeader)> {
+    let s = &i.stack;
+    s.plan_headers
+        .iter()
+        .find(|(_, lower)| lower.branch == h.base_branch)
+        // The line can still name a branch that was merged. Its code is on the unit's base then.
+        .filter(|(slug, _)| !s.merged_into_unit_base.contains(*slug))
+}
+
+/// Returns the branch into which the pull request of the plan `h` goes.
+fn choose_pull_request_base(i: &WorkItemReportInput, h: &PlanHeader) -> BranchName {
+    // On a fork the branch of a lower work item is not in the repository that takes the pull
+    // request.
+    let lower = find_lower_work_item(i, h).filter(|_| !is_origin_fork(i));
+    lower.map_or_else(
+        || i.stack.unit_base_branch.name.clone(),
+        |(_, lower)| lower.branch.clone(),
+    )
+}
+
+/// Refuses the push while the work item directly below has to be pushed first. `head` is the
+/// head of the branch of the plan `h`.
+fn check_lower_work_item(
+    git: &Git,
+    i: &WorkItemReportInput,
+    h: &PlanHeader,
+    head: &CommitId,
+) -> Result<(), PushWorkItemError> {
+    let Some((slug, lower)) = find_lower_work_item(i, h) else {
+        return Ok(());
+    };
+    let folder = &i.main_worktree;
+    let refuse = |r| Err(PushWorkItemError::Refused(r));
+    let tip = find_branch_tip(git, folder, &lower.branch).map_err(wrap_other)?;
+    let pushed = find_origin_branch_commit(git, folder, &lower.branch).map_err(wrap_other)?;
+    let (Some(tip), Some(pushed)) = (tip, pushed) else {
+        let lower = slug.clone();
+        return refuse(PushWorkItemRefusal::LowerWorkItemNotPushed { lower });
+    };
+    // The newest commit that both branches have has to be on the remote. Otherwise this push
+    // would bring commits of the lower work item there before its own push does.
+    let common = find_merge_base(git, folder, &tip.commit, head).map_err(wrap_other)?;
+    if let Some(common) = common
+        && !is_ancestor(git, folder, &common, &pushed).map_err(wrap_other)?
+    {
+        let lower = slug.clone();
+        return refuse(PushWorkItemRefusal::LowerWorkItemNotPushed { lower });
+    }
+    // After a change of the order the lower one can still go into the branch of this one. Once
+    // that branch has all of its commits, GitHub closes its pull request, and a closed one
+    // takes no new base. Where katai could not read the pull request, the push goes on.
+    let base = choose_pull_request_base(i, lower);
+    let is_base_old = i
+        .pull_requests
+        .get(slug)
+        .is_some_and(|p| p.state == PullRequestState::Open && p.base_branch != base);
+    if is_base_old {
+        let lower = slug.clone();
+        return refuse(PushWorkItemRefusal::LowerPullRequestHasOldBase { lower, base });
+    }
+    Ok(())
+}
+
+/// Refuses the push where the pull request of the work item `slug` with the plan `h` would show
+/// commits of another work item, or none at all. `head` is the head of its branch. The caller
+/// has checked the work item below.
+fn check_shown_commits(
+    git: &Git,
+    i: &WorkItemReportInput,
+    slug: &Slug,
+    h: &PlanHeader,
+    head: &CommitId,
+) -> Result<(), PushWorkItemError> {
+    let folder = &i.main_worktree;
+    let base = choose_pull_request_base(i, h);
+    // The host compares with the branch that it has, and a lower one can have newer commits
+    // here.
+    let base_commit = find_origin_branch_commit(git, folder, &base)
+        .map_err(wrap_other)?
+        .unwrap_or_else(|| i.stack.unit_base_branch.commit.clone());
+    let others =
+        find_other_work_item_commits(git, i, slug, head, &base_commit).map_err(wrap_other)?;
+    if let Some((_, other)) = others.into_iter().next() {
+        return Err(PushWorkItemError::Refused(
+            PushWorkItemRefusal::OtherWorkItemInBranch { other },
+        ));
+    }
+    if is_ancestor(git, folder, head, &base_commit).map_err(wrap_other)? {
+        let branch = h.branch.clone();
+        return Err(PushWorkItemError::Refused(
+            PushWorkItemRefusal::NoOwnCommits { branch, base },
+        ));
+    }
+    Ok(())
+}
+
 /// Pushes `branch` to `origin`, also where it was rewritten.
 fn push_branch(git: &Git, folder: &Path, branch: &BranchName) -> Result<(), PushWorkItemError> {
     let local = local_branch_reference(branch);
@@ -271,7 +421,12 @@ fn check_and_push_branch(
     // 2. We fetch the branch, and refuse a push over a commit of somebody else. This comes
     //    before the report on the work item, which takes the branch of `origin` for the head
     //    where that one is ahead.
-    // 3. We read that report, and refuse a branch in the middle of an operation.
+    // 3. We read that report, and refuse a branch in the middle of an operation, a merge on the
+    //    host that the clone does not have, a lower work item that has to go first, commits of
+    //    another work item, and a branch without a commit of its own. The lower one comes
+    //    before the empty branch. After a change of the order the passed work item can look
+    //    empty only because the one that went ahead has not moved yet. On a fork each pull
+    //    request goes into the unit's base, so nothing there depends on the lower one.
     // 4. We push where the remote lacks the head, and report it to the server. The push went
     //    through by then, so a failed report is a warning.
 
@@ -295,7 +450,7 @@ fn check_and_push_branch(
         check_remote_commits(git, folder, branch, &head, remote)?;
     }
 
-    // 3. read the report
+    // 3. read the report, and check the stack
     let report = read_work_item_report(git, input, w).map_err(wrap_other)?;
     let planned = report
         .planned
@@ -311,6 +466,15 @@ fn check_and_push_branch(
             },
         ));
     }
+    if let BranchStatus::BaseNotFetched { base } = planned.branch_status {
+        return Err(PushWorkItemError::Refused(
+            PushWorkItemRefusal::BaseNotFetched { base },
+        ));
+    }
+    if !is_origin_fork(input) {
+        check_lower_work_item(git, input, h, &head)?;
+    }
+    check_shown_commits(git, input, &w.slug, h, &head)?;
 
     // 4. push and report
     let was_pushed = pushed.as_ref() != Some(&head);

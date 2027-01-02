@@ -151,7 +151,7 @@ impl Scene {
     }
 
     /// Makes a worktree for the branch `low`, which the scene has checked out nowhere.
-    fn add_worktree_of_low(&self) -> PathBuf {
+    pub(super) fn add_worktree_of_low(&self) -> PathBuf {
         run_git(
             &self.git,
             &self.main,
@@ -161,7 +161,7 @@ impl Scene {
     }
 
     /// Puts `b` below `a` in the merge order. Its branch does not move.
-    fn swap_order(&self) {
+    pub(super) fn swap_order(&self) {
         self.write_plan_with_needs("b", "up", "main", "none");
         self.write_plan_with_needs("a", "low", "up", "none");
     }

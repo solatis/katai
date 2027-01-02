@@ -242,6 +242,121 @@ const PUSH_ROWS: &[SceneRow] = &[
     },
 ];
 
+/// Checks that a change of the order brings both branches of `start_stack` to the remote, each
+/// after its rebase. Each work item has two commits.
+fn push_after_swap(s: &Scene) {
+    s.start_stack();
+    commit_file(&s.git, &s.worktree, "up-2.rs", "fn up() {}\n");
+    let old_low = s.head_of("low");
+    s.push("a", &NO_PULL_REQUEST);
+    s.push("b", &NO_PULL_REQUEST);
+    s.swap_order();
+    let host = [
+        ("low", open_pull_request("main", ChecksState::Passed)),
+        ("up", open_pull_request("low", ChecksState::Passed)),
+    ];
+    let host = HostAnswer::PullRequests(&host);
+    let refusal = PushWorkItemRefusal::OtherWorkItemInBranch { other: slug("a") };
+    s.expect_push_refusal("b", &host, &refusal);
+    let refusal = PushWorkItemRefusal::LowerPullRequestHasOldBase {
+        lower: slug("b"),
+        base: branch("main"),
+    };
+    s.expect_push_refusal("a", &host, &refusal);
+
+    s.git_in_worktree(&["rebase", "-q", "--onto", "origin/main", old_low.as_str()]);
+    s.push("b", &host);
+    assert_eq!(s.find_remote_commit("up"), Some(s.head_of("up")));
+    let worktree = s.add_worktree_of_low();
+    let base = s.base.as_str();
+    run_git(&s.git, &worktree, &["rebase", "-q", "--onto", "up", base]);
+    let host = [
+        ("low", open_pull_request("main", ChecksState::Passed)),
+        ("up", open_pull_request("main", ChecksState::Passed)),
+    ];
+    s.push("a", &HostAnswer::PullRequests(&host));
+    assert_eq!(s.find_remote_commit("low"), Some(s.head_of("low")));
+}
+
+/// The rows on what a pull request would show, and on the work item below.
+const STACK_ROWS: &[SceneRow] = &[
+    SceneRow {
+        name: "the order changed, and each work item is pushed before and after it moves",
+        run: push_after_swap,
+    },
+    SceneRow {
+        name: "the one below was merged by squash, and the branch still has its commits",
+        run: |s| {
+            let [_, low] = s.start_stack();
+            s.merge_low_by_squash();
+            let merged = merged_pull_request("main", &s.head_of("origin/main"), 1);
+            let host = [("low", merged)];
+            let host = HostAnswer::PullRequests(&host);
+            let refusal = PushWorkItemRefusal::OtherWorkItemInBranch { other: slug("a") };
+            s.expect_push_refusal("b", &host, &refusal);
+            s.git_in_worktree(&["rebase", "-q", "--onto", "origin/main", low.as_str()]);
+            s.push("b", &host);
+        },
+    },
+    SceneRow {
+        name: "the host names a merge that the clone does not have",
+        run: |s| {
+            s.start_stack();
+            let missing = CommitId::try_from("1".repeat(40)).unwrap();
+            let host = [("low", merged_pull_request("main", &missing, 1))];
+            let refusal = PushWorkItemRefusal::BaseNotFetched {
+                base: branch("main"),
+            };
+            s.expect_push_refusal("b", &HostAnswer::PullRequests(&host), &refusal);
+        },
+    },
+    SceneRow {
+        name: "the only commit was taken back, and a new work item has none",
+        run: |s| {
+            s.start_stack();
+            let refusal = |name: &str, base: &str| PushWorkItemRefusal::NoOwnCommits {
+                branch: branch(name),
+                base: branch(base),
+            };
+            s.push("a", &NO_PULL_REQUEST);
+            s.push("b", &NO_PULL_REQUEST);
+            s.git_in_worktree(&["reset", "-q", "--hard", "low"]);
+            s.expect_push_refusal("b", &NO_PULL_REQUEST, &refusal("up", "low"));
+            s.git_in_worktree(&["branch", "-q", "fresh", "origin/main"]);
+            s.write_plan_with_needs("a", "fresh", "main", "none");
+            s.expect_push_refusal("a", &NO_PULL_REQUEST, &refusal("fresh", "main"));
+        },
+    },
+    SceneRow {
+        name: "the one below is not pushed, or has a commit that is not pushed",
+        run: |s| {
+            s.start_stack();
+            let refusal = PushWorkItemRefusal::LowerWorkItemNotPushed { lower: slug("a") };
+            s.expect_push_refusal("b", &NO_PULL_REQUEST, &refusal);
+            s.push("a", &NO_PULL_REQUEST);
+            s.push("b", &NO_PULL_REQUEST);
+            s.git_in_worktree(&["switch", "-q", "low"]);
+            commit_file(&s.git, &s.worktree, "low-3.rs", "fn low() {}\n");
+            // The branch does not have the new commit yet, so this push brings nothing of it.
+            s.push("b", &NO_PULL_REQUEST);
+            s.git_in_worktree(&["switch", "-q", "up"]);
+            s.git_in_worktree(&["rebase", "-q", "low"]);
+            s.expect_push_refusal("b", &NO_PULL_REQUEST, &refusal);
+        },
+    },
+    SceneRow {
+        name: "a work item above was started at a commit that a rebase made, and has none",
+        run: |s| {
+            s.start_stack();
+            s.push_to_main("other.rs", "low");
+            s.git_in_worktree(&["rebase", "-q", "origin/main"]);
+            // `up` has no commit of its own, and `low` has one on top of it.
+            s.git_in_worktree(&["branch", "-q", "--force", "up", "low~1"]);
+            s.push("a", &NO_PULL_REQUEST);
+        },
+    },
+];
+
 /// The rows on a push that fails.
 const PUSH_FAILURE_ROWS: &[SceneRow] = &[
     SceneRow {
@@ -387,5 +502,5 @@ const PUSH_FAILURE_ROWS: &[SceneRow] = &[
 
 #[test]
 fn a_push_brings_the_branch_to_the_remote_or_changes_nothing() {
-    run_rows(&[PUSH_ROWS, PUSH_FAILURE_ROWS]);
+    run_rows(&[PUSH_ROWS, STACK_ROWS, PUSH_FAILURE_ROWS]);
 }

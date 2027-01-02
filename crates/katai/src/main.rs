@@ -362,8 +362,10 @@ enum WorkItemCommand {
     /// wait for the owner's key. It pushes nothing where the plan is not approved, where the
     /// work item is merged or its pull request closed, where a rebase or another operation
     /// of git is not finished in its worktree, and where somebody else pushed a commit that
-    /// the branch never had. It runs for the session that holds the unit, and for the
-    /// subagents of that session.
+    /// the branch never had. It also pushes nothing where the work item below has to be
+    /// pushed first, and where the pull request would show commits of another work item or
+    /// none at all. It runs for the session that holds the unit, and for the subagents of
+    /// that session.
     Push {
         /// The number of the unit that the work item is in.
         #[arg(long)]

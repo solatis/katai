@@ -12,8 +12,8 @@ use std::path::{Path, PathBuf};
 use jiff::Timestamp;
 
 use crate::branch_points::{
-    BranchPoint, WorkItemStack, find_base_branch_tip, find_branch_point, find_branch_tip,
-    list_work_items_above,
+    BranchPoint, BranchTip, WorkItemStack, find_base_branch_tip, find_branch_point,
+    find_branch_tip, list_work_items_above,
 };
 use crate::checks::{CheckDefinition, CheckTarget, CheckTask, count_findings};
 use crate::checks_report::{
@@ -251,6 +251,22 @@ struct CommitAttribution {
     are_all_own: bool,
 }
 
+/// Returns the commits that git's record gives to the branch with the head `tip`, and that head.
+/// Where it is also `head`, the head of the work item that is asked about, the record alone
+/// counts.
+fn list_recorded_commits(
+    git: &Git,
+    folder: &Path,
+    tip: &BranchTip,
+    head: &CommitId,
+) -> Result<Vec<CommitId>, GitQueryError> {
+    let mut commits = list_commits_made_on_branch(git, folder, &tip.reference)?;
+    // The head counts also where the record is lost. Where it is the head of both branches,
+    // nothing says whose it is.
+    commits.extend((tip.commit != *head).then(|| tip.commit.clone()));
+    Ok(commits)
+}
+
 /// Reads to which work item each of the commits belongs that `w` has after `start`.
 fn read_commit_attribution(
     git: &Git,
@@ -275,10 +291,7 @@ fn read_commit_attribution(
         let Some(tip) = find_branch_tip(git, folder, &header.branch)? else {
             continue;
         };
-        let mut others = list_commits_made_on_branch(git, folder, &tip.reference)?;
-        // The head of the other one counts also where its record is lost. Where it is the
-        // head of this one too, nothing says whose it is.
-        others.extend((tip.commit != w.head).then(|| tip.commit.clone()));
+        let others = list_recorded_commits(git, folder, &tip, &w.head)?;
         let index = commits.iter().rposition(|c| others.contains(&c.commit));
         if let Some(index) = index.filter(|index| Some(*index) > last_index) {
             last_index = Some(index);
@@ -489,6 +502,68 @@ fn find_foreign_commits(
     // `w` can have carried the commits of that branch along.
     let rebased = list_rebased_commits(git, &i.main_worktree, &w.reference)?;
     find_shared_commits(git, i, w, &counted, &rebased)
+}
+
+/// Finds the commits of work items that are not below `slug` among those that its pull request
+/// would show, and returns each with its work item, the oldest first. The pull request shows
+/// what `head`, the head of `slug`, has and `base`, the head of its base branch, has not.
+pub fn find_other_work_item_commits(
+    git: &Git,
+    i: &WorkItemReportInput,
+    slug: &Slug,
+    head: &CommitId,
+    base: &CommitId,
+) -> Result<Vec<(CommitId, Slug)>, GitQueryError> {
+    // We look at the commits that the pull request would show, and ask for each other work item
+    // whether one of them is its own.
+    //
+    // 1. We list what the pull request would show, without the commits that git's record gives
+    //    to this work item. Where its own commits start does not matter here. After a change of
+    //    the order that start is a guess also for a correct branch.
+    // 2. We pass over each work item below that is not merged, because its commits may be there.
+    //    One that is merged counts. After a squash the branch can still have its old commits,
+    //    and the pull request would show them again.
+    // 3. We ask git's record of the other branch, and whether its head is there. An earlier
+    //    version of a commit is in the record too.
+
+    // 1. list what the pull request would show
+    let (folder, s) = (&i.main_worktree, &i.stack);
+    let mut shown: Vec<CommitId> = list_commits(git, folder, head, base)?
+        .into_iter()
+        .map(|c| c.id)
+        .collect();
+    let mut rebased = Vec::new();
+    if let Some(own) = find_branch_tip(git, folder, &s.plan_headers[slug].branch)? {
+        let made = list_commits_made_on_branch(git, folder, &own.reference)?;
+        shown.retain(|c| !made.contains(c));
+        rebased = list_rebased_commits(git, folder, &own.reference)?;
+    }
+    let mut owners: BTreeMap<&str, &Slug> = BTreeMap::new();
+    for (other, header) in s.plan_headers.iter().filter(|(other, _)| *other != slug) {
+        // 2. pass over the ones below
+        let is_below = list_work_items_above(&s.plan_headers, other).contains(slug);
+        if is_below && !s.merged_into_unit_base.contains(other) {
+            continue;
+        }
+        let Some(tip) = find_branch_tip(git, folder, &header.branch)? else {
+            continue;
+        };
+        // 3. ask the record
+        let recorded = list_recorded_commits(git, folder, &tip, head)?;
+        // A work item above that has no commit yet can have been started from a commit that a
+        // rebase of this one made. That commit is its head, and is still one of this work item.
+        let is_start = |c: &CommitId| *c == tip.commit && rebased.contains(c);
+        for c in shown
+            .iter()
+            .filter(|c| recorded.contains(c) && !is_start(c))
+        {
+            owners.entry(c.as_str()).or_insert(other);
+        }
+    }
+    Ok(shown
+        .iter()
+        .filter_map(|c| Some((c.clone(), (*owners.get(c.as_str())?).clone())))
+        .collect())
 }
 
 /// Says whether the clone lacks a merge into the unit's base that the host names.
