@@ -441,7 +441,7 @@ fn choose_start_point(
 
 /// Why `katai work-item start` failed.
 #[derive(Debug)]
-pub enum WorkItemCommandError {
+pub enum StartWorkItemError {
     /// Nothing was made.
     Refused(StartWorkItemRefusal),
     /// git could not fetch the unit's base branch `base`.
@@ -454,7 +454,7 @@ pub enum WorkItemCommandError {
     Other(Box<dyn Error>),
 }
 
-impl fmt::Display for WorkItemCommandError {
+impl fmt::Display for StartWorkItemError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Refused(r) => r.fmt(f),
@@ -466,7 +466,7 @@ impl fmt::Display for WorkItemCommandError {
     }
 }
 
-impl Error for WorkItemCommandError {
+impl Error for StartWorkItemError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Refused(_) => None,
@@ -477,8 +477,8 @@ impl Error for WorkItemCommandError {
 }
 
 /// Wraps `e`, which a function that the command called returned.
-fn wrap_other(e: impl Into<Box<dyn Error>>) -> WorkItemCommandError {
-    WorkItemCommandError::Other(e.into())
+fn wrap_other(e: impl Into<Box<dyn Error>>) -> StartWorkItemError {
+    StartWorkItemError::Other(e.into())
 }
 
 /// Fails with `InvalidBranchName` where git does not take the name `branch`.
@@ -486,13 +486,13 @@ fn check_branch_name(
     git: &Git,
     main_worktree: &Path,
     branch: &BranchName,
-) -> Result<(), WorkItemCommandError> {
+) -> Result<(), StartWorkItemError> {
     let arguments = ["check-ref-format", "--branch", &branch.to_string()];
     match git.run(main_worktree, &arguments) {
         Ok(_) => Ok(()),
         Err(e @ ProgramExecutionError::UnsuccessfulExit { .. }) => {
             let reason = e.reason();
-            Err(WorkItemCommandError::Refused(
+            Err(StartWorkItemError::Refused(
                 StartWorkItemRefusal::InvalidBranchName { reason },
             ))
         }
@@ -511,7 +511,7 @@ fn fetch_unit_base(
     main_worktree: &Path,
     base: &BranchName,
     report_wait: impl Fn(&str),
-) -> Result<(), WorkItemCommandError> {
+) -> Result<(), StartWorkItemError> {
     let remotes = git
         .read_text(main_worktree, &["remote"])
         .map_err(wrap_other)?;
@@ -549,7 +549,7 @@ fn fetch_unit_base(
         {
             Ok(())
         }
-        _ => Err(WorkItemCommandError::FetchFailed {
+        _ => Err(StartWorkItemError::FetchFailed {
             base: base.clone(),
             source: Box::new(source),
         }),
@@ -632,10 +632,10 @@ fn find_start_point(
     w: &WorkItem,
     h: &PlanHeader,
     from_branch: Option<&BranchName>,
-) -> Result<Option<StartPoint>, WorkItemCommandError> {
+) -> Result<Option<StartPoint>, StartWorkItemError> {
     let folder = i.worktrees_folder.join(w.slug.as_str());
     if let Some(r) = find_start_refusal(i, w, h, folder.exists()) {
-        return Err(WorkItemCommandError::Refused(r));
+        return Err(StartWorkItemError::Refused(r));
     }
     let mut references = BTreeMap::new();
     for (slug, header) in &i.stack.plan_headers {
@@ -648,7 +648,7 @@ fn find_start_point(
     }
     choose_start_point(i, &w.slug, h, from_branch, &references)
         .map(Some)
-        .map_err(WorkItemCommandError::Refused)
+        .map_err(StartWorkItemError::Refused)
 }
 
 /// Makes the worktree of the work item `slug` with the plan `h`, and its branch too where
@@ -660,7 +660,7 @@ fn make_missing_parts(
     slug: &Slug,
     h: &PlanHeader,
     start_point: Option<StartPoint>,
-) -> Result<bool, WorkItemCommandError> {
+) -> Result<bool, StartWorkItemError> {
     let branch = &h.branch;
     if select_worktree_of_branch(&i.worktrees, branch).is_some() {
         return Ok(false);
@@ -848,7 +848,7 @@ pub fn start_work_item(
     c: &StartWorkItemCall,
     now: Timestamp,
     report_wait: impl Fn(&str),
-) -> Result<StartWorkItemOutput, WorkItemCommandError> {
+) -> Result<StartWorkItemOutput, StartWorkItemError> {
     // We refuse everything that can be refused, then make what is missing, and then return the
     // task. So a refused call makes no branch and no worktree, and writes no event.
     //
@@ -904,7 +904,7 @@ pub fn start_work_item(
     let starts_at_base = matches!(start_point, Some(StartPoint::UnitBase));
     if header.base_branch == *base || starts_at_base {
         match fetch_unit_base(git, &main_worktree, base, report_wait) {
-            Err(e @ WorkItemCommandError::FetchFailed { .. }) if !starts_at_base => {
+            Err(e @ StartWorkItemError::FetchFailed { .. }) if !starts_at_base => {
                 warnings.push(format!("{e}. The task tells of the base as it was before"));
             }
             fetched => fetched?,

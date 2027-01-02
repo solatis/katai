@@ -884,7 +884,7 @@ impl Scene {
         slug: &str,
         from_branch: Option<&str>,
         report_wait: impl Fn(&str),
-    ) -> Result<StartWorkItemOutput, WorkItemCommandError> {
+    ) -> Result<StartWorkItemOutput, StartWorkItemError> {
         let c = StartWorkItemCall {
             work_unit_number: self.unit.number,
             work_item: Slug::parse(slug).unwrap(),
@@ -944,7 +944,7 @@ impl Scene {
         session: &str,
         slug: &str,
         from_branch: Option<&str>,
-    ) -> WorkItemCommandError {
+    ) -> StartWorkItemError {
         let before = self.read_all_that_start_makes();
         let e = self
             .start_as(session, slug, from_branch, |_| ())
@@ -961,7 +961,7 @@ impl Scene {
         expected: &StartWorkItemRefusal,
     ) {
         match self.fail_start("s1", slug, from_branch) {
-            WorkItemCommandError::Refused(r) => assert_eq!(r, *expected),
+            StartWorkItemError::Refused(r) => assert_eq!(r, *expected),
             e => panic!("{e:?}"),
         }
     }
@@ -1199,7 +1199,7 @@ const FETCH_ROWS: &[SceneRow] = &[
             assert!(
                 matches!(
                     e,
-                    WorkItemCommandError::Refused(StartWorkItemRefusal::NotAWorktree { .. })
+                    StartWorkItemError::Refused(StartWorkItemRefusal::NotAWorktree { .. })
                 ),
                 "{e:?}"
             );
@@ -1226,10 +1226,7 @@ const FETCH_ROWS: &[SceneRow] = &[
                 expect_in(&output.task, &["No commit yet."]);
             }
             let e = s.fail_start("s1", "b", Some("main"));
-            assert!(
-                matches!(e, WorkItemCommandError::FetchFailed { .. }),
-                "{e:?}"
-            );
+            assert!(matches!(e, StartWorkItemError::FetchFailed { .. }), "{e:?}");
         },
     },
     SceneRow {
@@ -1266,7 +1263,7 @@ const FETCH_ROWS: &[SceneRow] = &[
             let folder = folder.to_str().unwrap();
             run_git(&s.git, &s.main, &["config", "core.hooksPath", folder]);
             let e = s.fail_start("s1", "a", None);
-            assert!(matches!(e, WorkItemCommandError::Other(_)), "{e:?}");
+            assert!(matches!(e, StartWorkItemError::Other(_)), "{e:?}");
         },
     },
 ];
@@ -1387,7 +1384,7 @@ const REFUSAL_ROWS: &[SceneRow] = &[
             assert!(
                 matches!(
                     e,
-                    WorkItemCommandError::Refused(StartWorkItemRefusal::InvalidBranchName { .. })
+                    StartWorkItemError::Refused(StartWorkItemRefusal::InvalidBranchName { .. })
                 ),
                 "{e:?}"
             );
@@ -1403,7 +1400,7 @@ const REFUSAL_ROWS: &[SceneRow] = &[
                 ("s1", "c", "c-plan.md"),
             ] {
                 let e = s.fail_start(session, slug, None);
-                assert!(matches!(e, WorkItemCommandError::Other(_)), "{e:?}");
+                assert!(matches!(e, StartWorkItemError::Other(_)), "{e:?}");
                 expect_in(&e.to_string(), &[reason]);
             }
         },
