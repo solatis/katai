@@ -422,7 +422,7 @@ fn find_last_branch_point(
 
 /// Returns the commit whose history is left out where the commits of the work item `slug` are
 /// listed to compare them with those of another one, or `None` where nothing is left out.
-fn find_end_of_base<'a>(s: &'a WorkItemStack, slug: &Slug) -> Option<&'a CommitId> {
+fn find_excluded_commit<'a>(s: &'a WorkItemStack, slug: &Slug) -> Option<&'a CommitId> {
     // After a merge by fast-forward the unit's base holds the commits of this one, and the
     // other one can still have a copy from before a rebase.
     let is_merged = s.merged_into_unit_base.contains(slug);
@@ -452,7 +452,7 @@ fn find_shared_commits(
         if is_head_own && is_ancestor(git, folder, &w.head, &tip.commit)? {
             continue;
         }
-        let without = find_end_of_base(s, slug);
+        let without = find_excluded_commit(s, slug);
         let theirs = list_commit_patches(git, folder, &tip.commit, without.as_slice())?;
         let unmatched = select_unmatched_commits(counted, &theirs);
         for c in counted.iter().filter(|c| !unmatched.contains(&c.commit)) {
@@ -553,8 +553,8 @@ fn select_commits_without_copy(
     left
 }
 
-/// The commits that a pull request would show although they are, or may be, of a work item that
-/// is not below its own. Each list has the oldest commit first.
+/// The commits that a pull request would show although they are, or may be, of another work
+/// item that is not below its own or is merged. Each list has the oldest commit first.
 #[derive(Debug, PartialEq, Eq)]
 pub struct OtherWorkItemCommits {
     /// git's record says that they were made on the branch of the other one.
@@ -564,8 +564,8 @@ pub struct OtherWorkItemCommits {
     pub possible: Vec<(CommitId, Slug)>,
 }
 
-/// Finds the commits of work items that are not below `slug` among those that its pull request
-/// would show. The pull request shows what `head`, the head of `slug`, has and `base`, the head
+/// Finds the commits of other work items, those that are not below `slug` or are merged, among
+/// the commits that its pull request would show. The pull request shows what `head`, the head of `slug`, has and `base`, the head
 /// of its base branch, has not.
 pub fn find_other_work_item_commits(
     git: &Git,
@@ -584,7 +584,8 @@ pub fn find_other_work_item_commits(
     //    One that is merged counts. After a squash the branch can still have its old commits,
     //    and the pull request would show them again.
     // 3. We ask git's record which commits were made on the other branch, and these are
-    //    certain. An earlier version of a commit is in the record too.
+    //    certain. The record keeps a commit that was edited later, so an old form of a commit of
+    //    the other one is certain too.
     // 4. We compare the rest with the head of the other one, with the commits that it has now
     //    and with those that its rebases made. This is no proof. Two commits can look alike, a
     //    rebase can carry a commit of another work item along, and a work item without a commit
@@ -606,6 +607,7 @@ pub fn find_other_work_item_commits(
         shown.retain(|c| !made.contains(c));
         rebased = list_rebased_commits(git, folder, &own.reference)?;
     }
+    // These are all commits of the pull request. Item 4 asks only for those in `shown`.
     let compared = read_comparable_commits(git, folder, head, &[base])?;
     let above = list_work_items_above(&s.plan_headers, slug);
     let mut certain: BTreeMap<&str, &Slug> = BTreeMap::new();
@@ -629,7 +631,7 @@ pub fn find_other_work_item_commits(
         if is_above && is_ancestor(git, folder, head, &tip.commit)? {
             continue;
         }
-        let without = find_end_of_base(s, other);
+        let without = find_excluded_commit(s, other);
         let theirs = read_comparable_commits(git, folder, &tip.commit, without.as_slice())?;
         let without_copy = select_commits_without_copy(&compared, &theirs);
         let rebased_by_other = list_rebased_commits(git, folder, &tip.reference)?;
@@ -674,7 +676,7 @@ fn find_earlier_commits(
 ) -> Option<EarlierCommits> {
     if let Some(pushed) = pushed {
         // The base of the pull request changes only after a push, so it names where the work
-        // item lay when `pushed` was pushed.
+        // item lay when `pushed` was pushed. This holds in every state of the pull request.
         let base_branch = i.pull_requests.get(slug).map(|p| p.base_branch.clone());
         return Some(EarlierCommits {
             head: pushed.clone(),
@@ -727,6 +729,9 @@ pub fn find_dropped_commits(
         return Ok(Vec::new());
     };
     let start = &start.commit;
+    // Where `start` is too old, the commits after it include some of the unit's base. They are not
+    // of this work item, so `old` leaves them out. `new` may have them, because it only says what
+    // is still there.
     let unit_base = &s.unit_base_branch.commit;
     let mut old = read_comparable_commits(git, folder, &earlier.head, &[start, unit_base])?;
 
@@ -746,7 +751,7 @@ pub fn find_dropped_commits(
         let Some(tip) = find_branch_tip(git, folder, &header.branch)? else {
             continue;
         };
-        let without = find_end_of_base(s, other);
+        let without = find_excluded_commit(s, other);
         let theirs = read_comparable_commits(git, folder, &tip.commit, without.as_slice())?;
         old.patches.retain(|p| left.contains(&p.commit));
         left = select_commits_without_copy(&old, &theirs);

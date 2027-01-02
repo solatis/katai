@@ -24,7 +24,8 @@ use tempfile::TempDir;
 /// than proptest's default.
 const CASES_IN_REPOSITORIES: u32 = 8;
 
-/// The time before the first commit. git takes no number of fewer digits for a time.
+/// The time before the first commit, in seconds. git takes a number for a time only where it has
+/// at least nine digits, so the test cannot count from 0.
 const FIRST_AUTHOR_TIME: i64 = 1_700_000_000;
 
 /// The work items of the unit.
@@ -38,8 +39,8 @@ struct OwnCommit {
     subject: String,
     /// The text of that file. A rewrite can change it.
     text: String,
-    /// When its author made it, in seconds. No two commits have the same time, because katai
-    /// takes two commits of one author and one second for versions of one.
+    /// When its author made it, in seconds. No two commits have the same time. katai would take
+    /// one for an edited form of the other.
     author_time: i64,
 }
 
@@ -304,7 +305,9 @@ impl UnitRepository {
         let pushed = format!("refs/remotes/origin/{branch}");
         let pushed = find_commit(&self.git, &self.folder, &pushed).unwrap();
         // Only the record says that the session took a pushed commit back. Without it the list
-        // takes the commit for one of somebody else, and the model says nothing of that.
+        // takes the commit for one of somebody else, and the model says nothing of that. A
+        // pushed commit that was rewritten is no such case, because the new one keeps its author
+        // and time.
         if pushed
             .is_some_and(|p| p != head && is_ancestor(&self.git, &self.folder, &head, &p).unwrap())
         {
@@ -551,8 +554,8 @@ impl UnitRepository {
         self.pushed_subjects.insert(work_item, subjects);
     }
 
-    /// Checks that of the own commits that the last push of `work_item` had, exactly those are
-    /// named as gone that the branch has no more, also not in an edited form.
+    /// Checks which commits of `work_item` are named as gone. They have to be exactly the own
+    /// commits that its last push had and its branch has neither as they were nor edited.
     fn check_dropped_commits(&self, work_item: usize) -> Result<(), TestCaseError> {
         // Without the record of each branch, the place where the commits started can be a
         // guess.
@@ -573,6 +576,7 @@ impl UnitRepository {
             &input,
             &slug_of(work_item),
             Some(&last_pushed),
+            // The tasks of readers count only where nothing was pushed.
             &[],
             &self.commit_of(&branch),
         )
@@ -703,8 +707,9 @@ impl UnitRepository {
     }
 }
 
-/// Checks the list on `work_item`, and which of its commits are gone, after `operations`. No work item has a commit before them,
-/// and `order` is the merge order that holds after them.
+/// Checks the list on `work_item`, and which of its commits are gone, after `operations`. No
+/// work item has a commit before them. `order` is the merge order that holds after them. It is
+/// given whole, because `SwapOrder` changes only two neighbours.
 fn check_history(operations: &[Operation], order: Vec<usize>, work_item: usize) {
     let tmp = TempDir::new().unwrap();
     let folder = dunce::canonicalize(tmp.path()).unwrap();
@@ -792,6 +797,8 @@ proptest! {
         for operation in &history.operations {
             r.apply(operation)?;
         }
+        // Here every branch still lies where the history left it. In the loop below each one is
+        // rebased before it is checked.
         for work_item in r.order.clone() {
             r.check_dropped_commits(work_item)?;
         }

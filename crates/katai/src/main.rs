@@ -357,7 +357,8 @@ enum WorkItemCommand {
         from_branch: Option<BranchName>,
     },
     /// Pushes the branch of a work item to `origin`, also where the branch was rewritten, and
-    /// opens a draft pull request on the branch below it. A later call pushes what is new and
+    /// opens a draft pull request. That one goes into the branch of the work item that the line
+    /// `Base:` of the plan names, or into the unit's base. A later call pushes what is new and
     /// gives the pull request its new base where the merge order changed, and a call that
     /// finds nothing to do changes nothing. It prints the commit that is on `origin` and the
     /// URL of the pull request, and it asks no reviewer. Where katai cannot reach the pull
@@ -366,11 +367,11 @@ enum WorkItemCommand {
     ///
     /// It says on standard error before it waits for git, because git may wait for the
     /// owner's key. There it also names each commit that the last push had and the branch no
-    /// longer has, and pushes all the same. It does not name an edited commit, a merge, or a
-    /// commit that is on the branch of another work item, unless that one lies above.
+    /// longer has, and pushes all the same. It leaves out edited commits, merges, commits that
+    /// change nothing, and commits that another work item has, other than one above.
     ///
-    /// It pushes nothing where the plan is not approved or its line `Base:` names no branch of
-    /// the unit, where the work item is merged or its
+    /// It pushes nothing where the plan is not approved, where its line `Base:` names neither
+    /// the unit's base nor the branch of a work item, where the work item is merged or its
     /// pull request closed, where a rebase or another operation of git is not finished in its
     /// worktree, and where somebody else pushed a commit that the branch never had. It also
     /// pushes nothing where the work item below has to be pushed first, and where the pull

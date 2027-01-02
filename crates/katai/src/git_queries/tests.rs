@@ -35,11 +35,12 @@ fn drawn_file_actions() -> impl Strategy<Value = Vec<(FileAction, bool)>> {
     prop::collection::vec((action, any::<bool>()), 0..6)
 }
 
-/// The time at which the author of the next commit of `commit_all` made it, in seconds.
+/// The author time that `commit_all` gives to its next commit, in seconds.
 static NEXT_AUTHOR_TIME: AtomicI64 = AtomicI64::new(1_700_000_000);
 
 /// Commits every file of `repository` and returns the commit. Each commit has a time of its
-/// own, because katai takes two commits of one author and one second for versions of one.
+/// own. Where two commits have the same author and the same time, katai takes one for an edited
+/// form of the other.
 pub(crate) fn commit_all(git: &Git, repository: &Path) -> CommitId {
     run_git(git, repository, &["add", "--all"]);
     let time = NEXT_AUTHOR_TIME.fetch_add(1, Ordering::Relaxed);

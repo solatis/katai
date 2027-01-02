@@ -527,13 +527,13 @@ impl Error for BranchFetchError {
 /// The exit status by which `git ls-remote --exit-code` says that the remote has no such branch.
 const NO_SUCH_REMOTE_BRANCH: i32 = 2;
 
-/// The end of a line that stands before a wait for git.
+/// The last sentence of each line that is printed before a wait for git.
 const OWNER_KEY_TEXT: &str = "It may need the owner's key, such as the touch of a security key.";
 
 /// Fetches `branch` from `origin`, and returns whether `origin` has it. Where the repository
 /// has no `origin`, or `origin` no such branch, there is nothing to fetch. git can then still
-/// have the commit of an earlier fetch. `report_wait` gets the line on the wait before git
-/// starts.
+/// have the commit of an earlier fetch. Before git starts, `report_wait` gets a line which says
+/// that git fetches and may need the owner's key.
 fn fetch_branch(
     git: &Git,
     main_worktree: &Path,
@@ -589,7 +589,8 @@ fn fetch_branch(
 pub enum StartWorkItemError {
     /// Nothing was made.
     Refused(StartWorkItemRefusal),
-    /// The unit's base branch was not fetched, and the new branch has to start from it.
+    /// The unit's base branch was not fetched, and the new branch has to start from it. Where it
+    /// does not, only a local query of git that failed beside the fetch gives this case.
     Fetch(BranchFetchError),
     /// What a function that the command called returned, such as the error of a plan that
     /// cannot be read.
@@ -944,7 +945,8 @@ pub fn start_work_item(
     // 3. We fetch the unit's base where the work item lies on it or its branch starts there.
     //    A new branch must not start from an old base, so a failure then ends the call. A
     //    branch that exists does not move here, and one that starts from another work item
-    //    takes nothing from the base, so for these a failure is a warning (ADR-42).
+    //    takes nothing from the base, so for these a failed fetch is a warning (ADR-42). A local
+    //    query of git that fails ends the call for all of them.
     // 4. We take the lock of the work item, and look at git again. Another call can have made
     //    the branch and the worktree while this one fetched, and the fetched base can hold
     //    what was merged meanwhile. The work items, the plans and the pull requests stay those
@@ -977,9 +979,12 @@ pub fn start_work_item(
     let starts_at_base = matches!(start_point, Some(StartPoint::UnitBase));
     if header.base_branch == *base || starts_at_base {
         match fetch_branch(git, &main_worktree, base, report_wait) {
+            // Where there was nothing to fetch, the base that this repository has is the newest.
             Ok(_) => {}
             Err(e @ BranchFetchError::Fetch { .. }) if !starts_at_base => {
-                warnings.push(format!("{e}. The task tells of the base as it was before"));
+                warnings.push(format!(
+                    "{e}. The task describes the base as it was at the last fetch"
+                ));
             }
             Err(e) => return Err(StartWorkItemError::Fetch(e)),
         }

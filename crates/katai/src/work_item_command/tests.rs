@@ -522,7 +522,8 @@ fn set_age(s: &Scene, path: &str, hours: u64) {
     file.set_modified(time).unwrap();
 }
 
-/// The rows on what a worktree holds that no commit does.
+/// The rows on what the entry says of a worktree: what it holds that no commit does, and a
+/// branch that the session moved back in it.
 const WORKTREE_ROWS: &[SceneRow] = &[
     SceneRow {
         name: "files are uncommitted",

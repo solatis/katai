@@ -66,8 +66,9 @@ pub struct WorkItemStack {
 }
 
 impl WorkItemStack {
-    /// Returns the stack as it is where the plan of `work_item` names `base` in the line
-    /// `Base:`. The work item has a plan.
+    /// Returns a copy in which the plan of `work_item` names `base` in the line `Base:`. With it
+    /// a caller can ask where the commits of the work item start if it lies on `base`, such as
+    /// before a change of the order. The work item has a plan.
     pub fn with_base_branch(&self, work_item: &Slug, base: BranchName) -> Self {
         let mut stack = self.clone();
         let header = stack.plan_headers.get_mut(work_item);

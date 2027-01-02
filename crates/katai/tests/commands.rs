@@ -970,6 +970,9 @@ fn the_units_are_listed_a_reader_hands_in_an_answer_and_a_status_is_corrected_fr
 
 #[test]
 fn a_session_lists_starts_and_pushes_a_work_item() {
+    // We make a repository with an `origin` and a unit with one approved work item. Then the
+    // session lists the work item, starts it, commits in the worktree that the start made, and
+    // pushes the branch. After the start and after the push comes a call that is refused.
     let home = a_home();
     let tmp = TempDir::new().unwrap();
     let main = dunce::canonicalize(tmp.path()).unwrap().join("main");

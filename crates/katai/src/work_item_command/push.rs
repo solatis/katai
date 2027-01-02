@@ -53,7 +53,8 @@ pub enum PushWorkItemRefusal {
         work_item: Slug,
         base: BranchName,
     },
-    /// Its status or its pull request says so.
+    /// Its status or its pull request says so, or it is reviewed and the unit's base has its
+    /// commits.
     WorkItemMerged {
         work_item: Slug,
     },
@@ -64,7 +65,8 @@ pub enum PushWorkItemRefusal {
     NoBranch {
         branch: BranchName,
     },
-    /// The branch of `origin` has `commits`, which the local one never had, by git's record.
+    /// The branch of `origin` has `commits`. The reflog, which is git's record of where a branch
+    /// pointed, says that the local one never had them.
     UnknownRemoteCommits {
         branch: BranchName,
         commits: Vec<CommitId>,
@@ -78,7 +80,7 @@ pub enum PushWorkItemRefusal {
     BaseNotFetched {
         base: BranchName,
     },
-    /// `lower` has to be pushed first.
+    /// `lower`, the work item directly below, has to be pushed first.
     LowerWorkItemNotPushed {
         lower: Slug,
     },
@@ -91,7 +93,7 @@ pub enum PushWorkItemRefusal {
     OtherWorkItemInBranch {
         other: Slug,
     },
-    /// The pull request would show `commits`, and each may be of the work item beside it.
+    /// The pull request would show `commits`. With each stands the work item that it may be of.
     PossibleOtherWorkItemCommits {
         commits: Vec<(CommitId, Slug)>,
     },
@@ -205,7 +207,8 @@ pub enum PushWorkItemError {
     Refused(PushWorkItemRefusal),
     /// The branch of the work item was not fetched, so nothing was pushed.
     Fetch(BranchFetchError),
-    /// git or the host refused the push. The message gives what `format_push_failure` returns.
+    /// git did not push, for example because the host refused. The message gives what
+    /// `format_push_failure` returns.
     Push { source: Box<ProgramExecutionError> },
     /// What a function that the command called returned, such as the error of a plan that
     /// cannot be read.
@@ -246,26 +249,30 @@ fn find_state_refusal(
     slug: &Slug,
     h: &PlanHeader,
 ) -> Option<PushWorkItemRefusal> {
-    // The line `Base:` can still name the branch of a merged work item. The merge order reports
-    // that as an error, and a push goes through, because its pull request gets the right base.
-    let (s, base) = (&i.stack, &h.base_branch);
-    if *base != s.unit_base_branch.name && s.plan_headers.values().all(|p| p.branch != *base) {
-        let (work_item, base) = (slug.clone(), base.clone());
-        return Some(PushWorkItemRefusal::UnknownBase { work_item, base });
-    }
+    let s = &i.stack;
     let state = i.pull_requests.get(slug).map(|p| p.state);
     if s.merged_into_unit_base.contains(slug) || state == Some(PullRequestState::Merged) {
         let work_item = slug.clone();
         return Some(PushWorkItemRefusal::WorkItemMerged { work_item });
     }
-    let branch = h.branch.clone();
-    (state == Some(PullRequestState::Closed))
-        .then_some(PushWorkItemRefusal::PullRequestClosed { branch })
+    if state == Some(PullRequestState::Closed) {
+        let branch = h.branch.clone();
+        return Some(PushWorkItemRefusal::PullRequestClosed { branch });
+    }
+    // The branch of a merged work item is a known base here, although the merge order reports
+    // it as an error. `choose_pull_request_base` takes the unit's base in its place.
+    let base = &h.base_branch;
+    let is_known =
+        *base == s.unit_base_branch.name || s.plan_headers.values().any(|p| p.branch == *base);
+    (!is_known).then(|| PushWorkItemRefusal::UnknownBase {
+        work_item: slug.clone(),
+        base: base.clone(),
+    })
 }
 
-/// Refuses the push for a reason that is known without the network, and returns the commit of
-/// the local branch of the work item `slug` with the plan `h`. `body_file` has the text of its
-/// pull request.
+/// Refuses the push for a reason that is known before the fetch of the branch, and returns the
+/// commit of the local branch of the work item `slug` with the plan `h`. `body_file` has the
+/// text of its pull request.
 fn check_local_state(
     git: &Git,
     i: &WorkItemReportInput,
@@ -314,6 +321,8 @@ fn check_remote_commits(
 
 /// Says whether the repository of `origin` is a fork of the one that takes the pull requests.
 fn is_origin_fork(i: &WorkItemReportInput) -> bool {
+    // On a fork the read of each pull request fails with this error, also the one of the work
+    // item that is pushed.
     i.unreadable_pull_requests
         .values()
         .any(|e| matches!(e, PullRequestReadError::OriginIsFork { .. }))
@@ -352,7 +361,8 @@ fn find_base_commit(
     base: &BranchName,
 ) -> Result<CommitId, GitQueryError> {
     // The host compares with the branch that it has, and a lower one can have newer commits
-    // here.
+    // here. Only the unit's base can be missing on `origin`, because `check_lower_work_item`
+    // refuses a lower branch that is not there.
     let commit = find_origin_branch_commit(git, &i.main_worktree, base)?;
     Ok(commit.unwrap_or_else(|| i.stack.unit_base_branch.commit.clone()))
 }
@@ -370,6 +380,8 @@ fn check_lower_work_item(
     };
     let folder = &i.main_worktree;
     let refuse = |r| Err(PushWorkItemError::Refused(r));
+    // `tip` is the local branch, which can have commits that `pushed` lacks. Where there is no
+    // local one, both are the branch of `origin`.
     let tip = find_branch_tip(git, folder, &lower.branch).map_err(wrap_other)?;
     let pushed = find_origin_branch_commit(git, folder, &lower.branch).map_err(wrap_other)?;
     let (Some(tip), Some(pushed)) = (tip, pushed) else {
@@ -385,10 +397,11 @@ fn check_lower_work_item(
         let lower = slug.clone();
         return refuse(PushWorkItemRefusal::LowerWorkItemNotPushed { lower });
     }
-    // After a change of the order the lower one can still go into the branch of this one. Once
-    // that branch has all of its commits, GitHub closes its pull request, and a closed one
-    // takes no new base. Where katai could not read the pull request, the push goes on, and
-    // `format_session_request` names it.
+    // Where the order changed, the pull request of the lower one can still go into the branch of
+    // this one. Once that branch has all commits of the lower one, GitHub closes that pull
+    // request, and a closed one takes no new base. Where katai could not read it, the push goes
+    // on. `format_session_request` then names it, but only where katai cannot reach the pull
+    // request of this work item either.
     let base = choose_pull_request_base(i, lower);
     let is_base_old = i
         .pull_requests
@@ -404,8 +417,8 @@ fn check_lower_work_item(
 /// Refuses the push where the pull request of the work item `slug` with the plan `h` would show
 /// commits of another work item, or none at all. `head` is the head of its branch.
 /// `are_commits_confirmed` says that somebody looked at the commits that an earlier call named,
-/// and that they are all of this work item. The caller of this function has checked the work
-/// item below.
+/// and that they are all of this work item. Except on a fork, the caller of this function has
+/// checked the work item below.
 fn check_shown_commits(
     git: &Git,
     i: &WorkItemReportInput,
@@ -449,8 +462,9 @@ fn push_commit(
     commit: &CommitId,
 ) -> Result<(), PushWorkItemError> {
     let local = local_branch_reference(branch);
-    // A clone of one branch does not move `origin/<branch>` with the push of another one,
-    // unless the call names the target.
+    // In a clone that was made with `--single-branch`, git moves `origin/<branch>` after a push
+    // only where the call names that target. The next push would otherwise compare the remote
+    // with an old commit.
     let setting = format!("remote.origin.fetch={}", compose_fetch_refspec(branch));
     // An agent can commit to the branch while git waits for the owner's key. The push names the
     // commit, so that nothing reaches the remote that was not checked.
@@ -510,6 +524,8 @@ fn choose_pull_request_action(
     let Some(open) = i.pull_requests.get(slug) else {
         return PullRequestAction::Open { base };
     };
+    // A new pull request gets the name by an option that takes only a branch, so the name is a
+    // problem only from here on.
     if is_pull_request_number(&h.branch) {
         let reason = format!(
             "gh takes the name `{}` for the number of a pull request",
@@ -563,33 +579,37 @@ fn check_and_push_branch(
     // We refuse everything that can be refused, and push only then. So a refused call changes
     // nothing on the remote and writes no event.
     //
-    // 1. We refuse what needs no network: a file of a text that is not there, a base that the
-    //    unit does not have, a merged work item, a closed pull request and a missing branch.
-    // 2. We fetch the branch, and refuse a push over a commit of somebody else. This comes
-    //    before the report on the work item, which takes the branch of `origin` for the head
-    //    where that one is ahead.
+    // 1. We refuse what is known before the fetch: a file of a text that is not there, a merged
+    //    work item, a closed pull request, a base that the unit does not have and a missing
+    //    branch.
+    // 2. We fetch the branch, and refuse a push over a commit of somebody else. Only then do we
+    //    read the report on the work item. Where the branch of `origin` is ahead of the local
+    //    one, the report would take its commit for the head.
     // 3. We read that report, and refuse a branch in the middle of an operation, a merge on the
     //    host that the clone does not have, a lower work item that has to go first, commits of
-    //    another work item, and a branch without a commit of its own. The lower one comes
-    //    before the empty branch. After a change of the order the passed work item can look
-    //    empty only because the one that went ahead has not moved yet. On a fork each pull
-    //    request goes into the unit's base, so nothing there depends on the lower one.
+    //    another work item, and a branch without a commit of its own. We ask for the lower one
+    //    before we ask for commits of its own. Where two work items changed places, the upper
+    //    one can seem to have none until the lower one is rebased, and the lower one is then
+    //    what the caller has to push. On a fork each pull request goes into the unit's base, so
+    //    nothing there depends on the lower one.
     // 4. We compare the branch with what was pushed before, and name the commits that are gone
     //    at once. The push moves `origin/<branch>`, so a second call after a lost output would
     //    find nothing.
     // 5. We push where the remote lacks the head, and report it to the server. The push went
     //    through by then, so a failed report is a warning.
     // 6. We say what has to happen to the pull request. It gets a new base only after the push.
-    //    So a work item that goes ahead never shows the commits of the one that it passed, also
-    //    where the push fails.
+    //    With the new base first, and where the push then fails, the pull request of a work item
+    //    that moved down would show the commits of the one that is now above it.
 
-    // 1. refuse what needs no network
+    // 1. refuse what is known before the fetch
     let (git, folder, branch) = (&cx.git, &input.main_worktree, &h.branch);
     let head = check_local_state(git, input, &w.slug, h, c.body_file.as_deref())?;
 
     // 2. fetch the branch, and look for commits of somebody else
     let is_on_origin =
         fetch_branch(git, folder, branch, &report_line).map_err(PushWorkItemError::Fetch)?;
+    // Where somebody deleted the branch on the remote, git still has its last commit, which is
+    // `last_pushed`. `pushed` is what the remote has now.
     let last_pushed = find_origin_branch_commit(git, folder, branch).map_err(wrap_other)?;
     let pushed = last_pushed.as_ref().filter(|_| is_on_origin);
     if let Some(remote) = pushed {
@@ -651,6 +671,8 @@ fn check_and_push_branch(
         push_commit(git, folder, branch, &head)?;
         let activity = WorkItemActivity::Pushed {
             commit: head.clone(),
+            // No count says that no check was prepared, and a count of 0 that none found
+            // anything.
             findings: (!tasks.is_empty()).then(|| count_findings(tasks)),
         };
         let reported = report_activity(cx, working_folder, c.work_unit_number, &w.slug, activity);
@@ -746,8 +768,9 @@ fn format_session_request(
     reason: &str,
     body_file: Option<&Path>,
 ) -> String {
-    // After a change of the order GitHub closes the pull request of a lower work item that still
-    // has its old base. `check_lower_work_item` passes over one that katai could not read.
+    // `check_lower_work_item` says why the lower pull request needs its new base first, and it
+    // passes over one that katai could not read. On a fork each pull request goes into the
+    // unit's base, so the lower one does not matter.
     let lower = find_lower_work_item(i, h)
         .filter(|(slug, _)| !is_origin_fork(i) && i.unreadable_pull_requests.contains_key(*slug))
         .map(|(slug, lower)| {
@@ -831,6 +854,7 @@ fn apply_pull_request_action(
             })
         }
         PullRequestAction::Update { base, body_file } => {
+            // This is the same file as the argument `body_file`.
             let (base, body_file) = (base.as_ref(), body_file.as_deref());
             report_line(&format!("gh changes the pull request of `{branch}`."));
             let url = Gh::find()
@@ -864,6 +888,8 @@ fn format_missing_text(a: &PullRequestAction, format: &FreeText) -> Option<Strin
             "The pull request needs a text. Write it into a file, and call this command again with `--body-file <path>`."
         }
         PullRequestAction::AskSession { .. } => "Write its text where it has none.",
+        // The call that opened the pull request asked for the text, and katai does not read
+        // whether it has one by now.
         PullRequestAction::Update { .. } | PullRequestAction::Keep => return None,
     };
     // The setting stands last, because it can have several lines and need not end in a full stop.
@@ -874,9 +900,9 @@ fn format_missing_text(a: &PullRequestAction, format: &FreeText) -> Option<Strin
 /// Runs `katai work-item push`: pushes the branch of a work item, and opens its draft pull
 /// request or changes the open one. Where a skill takes the steps on pull requests it pushes
 /// nothing, and the output says what the skill needs. `definitions` are the checks that katai
-/// has. `report_line` gets a line before each wait for git, because git can wait for the owner,
-/// one before `gh` changes something on the host, and one on the commits that are gone since
-/// the last push.
+/// has. `report_line` gets a line before each wait for git, because git can need the owner's
+/// key. It also gets a line before `gh` opens or changes a pull request, and a line that names
+/// the commits that are gone since the last push.
 pub fn push_work_item(
     i: &CommandInput,
     definitions: &'static [CheckDefinition],
@@ -896,7 +922,9 @@ pub fn push_work_item(
         .map_err(|e| PushWorkItemError::Refused(PushWorkItemRefusal::PlanNotApproved(e)))?;
     let (base, body_file) = (choose_pull_request_base(&input, &h), c.body_file.as_deref());
     // This comes after the check of the approval, because the skill would otherwise push a plan
-    // that is not approved.
+    // that is not approved. A setting that says `none` counts like a missing one, and katai
+    // pushes itself. The checks that need a fetch are not made here, because the skill fetches
+    // and pushes at a later moment.
     if let Some(skill) = cx.settings.resolve(&PULL_REQUEST_SKILL).cloned().flatten() {
         check_local_state(&cx.git, &input, &w.slug, &h, body_file)?;
         return Ok(PushWorkItemOutput {
@@ -909,19 +937,18 @@ pub fn push_work_item(
     let action = &outcome.pull_request;
     let mut lines = format_branch_outcome(&outcome, &h.branch, &base);
     let applied = apply_pull_request_action(&cx, &input, &h, action, body_file, report_line);
-    let pull_request_error = applied
-        .map(|line| {
+    let pull_request_error = match applied {
+        Ok(line) => {
             lines.push(line);
             let format = cx.settings.resolve(&PULL_REQUEST_BODY_FORMAT);
             let format = format.filter(|_| body_file.is_none());
             lines.extend(format.and_then(|f| format_missing_text(action, f)));
-        })
-        .err()
-        .map(|e| {
-            format!(
-                "the branch is on `origin`, and {e}. Call the command again once the reason is gone"
-            )
-        });
+            None
+        }
+        Err(error) => Some(format!(
+            "the branch is on `origin`, and {error}. Call the command again once the reason is gone"
+        )),
+    };
     Ok(PushWorkItemOutput {
         text: lines.join("\n"),
         warnings: outcome.warnings,

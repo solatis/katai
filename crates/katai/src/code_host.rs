@@ -393,7 +393,8 @@ pub struct NewPullRequest<'a> {
 /// A pull request that was opened.
 pub struct OpenedPullRequest {
     pub url: String,
-    /// `false` on a host without drafts.
+    /// `false` where the host has no drafts, as GitHub has none for a private repository on some
+    /// of its plans.
     pub is_draft: bool,
 }
 
@@ -401,8 +402,8 @@ pub struct OpenedPullRequest {
 const DRAFTS_NOT_SUPPORTED: &str = "draft pull requests are not supported";
 
 /// Opens a draft pull request. On a host without drafts it opens an ordinary one. It asks no
-/// reviewer. The caller has read the pull request of the branch before, and that read found a
-/// login for the host.
+/// reviewer. It fails where the branch has an open pull request and where `gh` has no login for
+/// the host. The caller rules out both, because it reads the pull request of the branch first.
 pub fn open_pull_request(
     gh: &Gh,
     folder: &Path,
@@ -466,8 +467,8 @@ pub fn update_pull_request(
     run_gh_pr(gh, folder, repository, &arguments)
 }
 
-/// Returns the URL of the pull request of `branch`. `is_pull_request_number` has to be false for
-/// `branch`.
+/// Returns the URL of the open pull request of `branch`. The caller has read that there is one.
+/// `is_pull_request_number` has to be false for `branch`.
 pub fn read_pull_request_url(
     gh: &Gh,
     folder: &Path,

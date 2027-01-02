@@ -98,10 +98,12 @@ pub fn compose_fetch_refspec(name: &BranchName) -> String {
     // On the remote the branch has the full name that a local one has here.
     let source = local_branch_reference(name);
     let target = origin_branch_reference(name);
+    // With the `+`, git moves the target also where the branch of `origin` was rewritten.
     format!("+{source}:{target}")
 }
 
-/// Returns the words after `git -C <folder>` that fetch the branch `name` of `origin`.
+/// Returns the words after `git -C <folder>` that fetch the branch `name` of `origin`. The
+/// start and the push of a work item run them, and the list of the work items prints them.
 pub fn compose_fetch_arguments(name: &BranchName) -> [String; 3] {
     // A clone of a single branch fetches the commits of another one and leaves its
     // `origin/<name>` where it was, unless the call names the whole target.
@@ -352,15 +354,18 @@ pub fn list_commits_never_on_branch(
         return Ok(unknown);
     }
     // The oldest entry of the record also names the commit from which it moved the branch.
-    // `git reflog` does not print that one, and the search for the fork point reads it.
-    let oldest = find_fork_point(git, folder, reference, to)?;
+    // `git reflog` does not print that one. The search for the fork point reads it too, and
+    // returns the latest commit of the history of `to` that the branch once pointed to.
+    let fork_point = find_fork_point(git, folder, reference, to)?;
     let record: BTreeSet<String> = read_reflog(git, folder, reference)?
         .into_iter()
         .map(|(commit, _)| commit)
-        .chain(oldest)
+        .chain(fork_point)
         .map(|commit| format!("^{}", commit.as_str()))
         .collect();
     let record: Vec<String> = record.into_iter().collect();
+    // Each run leaves out the history of some commits of the record. A commit that every run
+    // still lists is in the history of none of them.
     for excluded in record.chunks(COMMITS_PER_RUN) {
         let arguments: Vec<&str> = ["rev-list", to.as_str()]
             .into_iter()
@@ -1085,6 +1090,7 @@ pub fn list_author_dates_and_emails(
     let arguments: Vec<&str> = [
         "log",
         "--format=%H %at %ae",
+        // The setting `log.showSignature` of a user would add lines.
         "--no-show-signature",
         to.as_str(),
     ]
