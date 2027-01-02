@@ -71,9 +71,10 @@ impl From<WorkItemStatus> for String {
     }
 }
 
-/// Says whether the owner has not approved the plan of a work item with the status `s` yet.
-pub fn is_before_approval(s: Option<WorkItemStatus>) -> bool {
-    matches!(s, None | Some(WorkItemStatus::Draft))
+/// Says whether the plan of a work item with the status `s` is approved, by the owner or because
+/// that review was left out. It stays approved after the work item was reviewed or merged.
+pub fn is_plan_approved(s: Option<WorkItemStatus>) -> bool {
+    s.is_some_and(|s| s != WorkItemStatus::Draft)
 }
 
 /// How far the brief of a unit has come (ADR-26).

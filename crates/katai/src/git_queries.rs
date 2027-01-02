@@ -172,10 +172,10 @@ pub fn find_fork_point(
     read_commit_id(git, folder, &arguments)
 }
 
-/// Reads git's record of what moved the branch `reference`, the reflog, the latest first: the
-/// commit that each action left the branch on, and the action. `reference` is the full name of
-/// a branch that exists.
-fn read_branch_record(
+/// Reads the reflog of the branch `reference`, git's record of what moved the branch, the latest
+/// first: the commit that each action left the branch on, and the action. `reference` is the
+/// full name of a branch that exists.
+fn read_reflog(
     git: &Git,
     folder: &Path,
     reference: &str,
@@ -219,7 +219,7 @@ pub fn list_commits_made_on_branch(
     folder: &Path,
     reference: &str,
 ) -> Result<Vec<CommitId>, GitQueryError> {
-    let record = read_branch_record(git, folder, reference)?;
+    let record = read_reflog(git, folder, reference)?;
     Ok(record
         .into_iter()
         .filter(|(commit, action)| makes_commit(action, commit))
@@ -230,13 +230,13 @@ pub fn list_commits_made_on_branch(
 /// Lists the commits that the rebases of the branch `reference` put on their new base, by
 /// git's record of what moved the branch. It has all commits of each rebase, and so also those
 /// of another branch that a rebase carried along.
-pub fn list_commits_rebased_on_branch(
+pub fn list_rebased_commits(
     git: &Git,
     folder: &Path,
     reference: &str,
 ) -> Result<Vec<CommitId>, GitQueryError> {
     let mut rebased = Vec::new();
-    for (commit, action) in read_branch_record(git, folder, reference)? {
+    for (commit, action) in read_reflog(git, folder, reference)? {
         let Some((_, onto)) = action.rsplit_once(" onto ") else {
             continue;
         };
@@ -246,7 +246,7 @@ pub fn list_commits_rebased_on_branch(
         // The record keeps `commit` alive and not the base, which git can have removed.
         if let Some(onto) = find_commit(git, folder, onto)? {
             let of_rebase = list_commits(git, folder, &commit, &onto)?;
-            rebased.extend(of_rebase.into_iter().map(|c| c.commit));
+            rebased.extend(of_rebase.into_iter().map(|c| c.id));
         }
     }
     Ok(rebased)
@@ -263,9 +263,9 @@ pub fn is_ancestor(
     Ok(base.as_ref() == Some(ancestor))
 }
 
-/// A commit in the list that `list_commits` returns.
-pub struct ListedCommit {
-    pub commit: CommitId,
+/// A commit of the repository.
+pub struct Commit {
+    pub id: CommitId,
     pub is_merge: bool,
 }
 
@@ -276,7 +276,7 @@ pub fn list_commits(
     folder: &Path,
     to: &CommitId,
     without: &CommitId,
-) -> Result<Vec<ListedCommit>, GitQueryError> {
+) -> Result<Vec<Commit>, GitQueryError> {
     let excluded = format!("^{}", without.as_str());
     let arguments = ["rev-list", "--reverse", "--parents", to.as_str(), &excluded];
     let output = git.read_text(folder, &arguments)?;
@@ -284,11 +284,11 @@ pub fn list_commits(
         .lines()
         .map(|line| {
             let mut ids = line.split(' ').map(str::to_owned);
-            let commit = CommitId::try_from(ids.next().unwrap_or_default())
+            let id = CommitId::try_from(ids.next().unwrap_or_default())
                 .map_err(|e| GitQueryError::unexpected_output(folder, &arguments, &e.text))?;
             // The rest of the line is the parents.
             let is_merge = ids.count() > 1;
-            Ok(ListedCommit { commit, is_merge })
+            Ok(Commit { id, is_merge })
         })
         .collect()
 }
@@ -1006,7 +1006,7 @@ impl OperationInProgress {
     /// Returns the command of git that finishes it with `--continue` and takes it back with
     /// `--abort`. After a stopped `git am`, which counts as a rebase here, git refuses both
     /// and says that `git am` is in progress.
-    pub fn git_command(self) -> &'static str {
+    pub fn git_subcommand(self) -> &'static str {
         match self {
             Self::Rebase => "rebase",
             Self::Merge => "merge",

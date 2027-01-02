@@ -34,7 +34,7 @@ pub use run::{
 pub use work_item::{
     BriefStatus, CheckFindingCounts, LessonsStatus, LifecycleChange, StatusCorrected,
     StatusCorrection, WorkItem, WorkItemActivity, WorkItemActivityRecorded, WorkItemStatus,
-    WorkItems, is_before_approval,
+    WorkItems, is_plan_approved,
 };
 pub use work_unit::{
     WorkUnitAcquired, WorkUnitArchived, WorkUnitFinished, WorkUnitReleased, WorkUnitRestored,

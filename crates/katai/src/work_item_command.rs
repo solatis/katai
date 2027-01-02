@@ -21,7 +21,7 @@ use crate::command_context::{
     read_work_item_stack, read_work_items_and_plans, report_activity,
 };
 use crate::commit_id::CommitId;
-use crate::event::{WorkItem, WorkItemActivity, WorkItemStatus, is_before_approval};
+use crate::event::{WorkItem, WorkItemActivity, WorkItemStatus, is_plan_approved};
 use crate::files::{
     WorkUnitKey, acquire_lock, artifacts_folder, canonical_or_given, local_note_path, plan_path,
     repository_folder_name, worktrees_folder,
@@ -34,7 +34,7 @@ use crate::git_queries::{
 use crate::merge_order::{MergeOrder, compute_merge_order, find_unknown_needs};
 use crate::plan_header::{PlanHeader, PlanReadError, read_plan_text};
 use crate::programs::{Gh, Git, GitQueryError, ProgramExecutionError, escape_control_characters};
-use crate::pull_request_lookup::{CiSettings, read_pull_request_from_host};
+use crate::pull_request_lookup::{CiSettings, find_gh_and_read_pull_request};
 use crate::repository_state::{BranchName, PullRequest};
 use crate::slug::Slug;
 use crate::stage_calls::UnknownWorkItem;
@@ -50,7 +50,7 @@ mod tests;
 
 /// Returns the stack of the unit as `read_work_item_stack` does, and the merge order of its
 /// work items.
-fn read_stack_in_order(
+fn read_stack_and_merge_order(
     cx: &CommandContext,
     work_items: Vec<WorkItem>,
     plan_headers: BTreeMap<Slug, PlanHeader>,
@@ -111,7 +111,7 @@ fn read_report_input(
 
     // 3. find what is merged, and the order
     let (stack, merge_order) =
-        read_stack_in_order(cx, unit.work_items, plan_headers, &pull_requests)?;
+        read_stack_and_merge_order(cx, unit.work_items, plan_headers, &pull_requests)?;
     let key = WorkUnitKey {
         repository_folder_name: repository_folder_name(main_worktree),
         number: work_unit_number,
@@ -140,7 +140,7 @@ fn read_report_input_from_host(
     work_unit_number: u32,
 ) -> Result<WorkItemReportInput, Box<dyn Error>> {
     let read_pull_request = |branch: &BranchName, started_at| {
-        read_pull_request_from_host(
+        find_gh_and_read_pull_request(
             Gh::find,
             cx.repository.main_worktree.as_path(),
             cx.repository.remote_repository.as_ref(),
@@ -354,7 +354,7 @@ fn find_start_refusal(
     h: &PlanHeader,
     folder_exists: bool,
 ) -> Option<StartWorkItemRefusal> {
-    if is_before_approval(w.status) {
+    if !is_plan_approved(w.status) {
         return Some(StartWorkItemRefusal::PlanNotApproved {
             work_item: w.slug.clone(),
             status: w.status,
@@ -654,7 +654,7 @@ fn find_start_point(
 /// Makes the worktree of the work item `slug` with the plan `h`, and its branch too where
 /// `start_point` says where that one starts. Makes nothing where a worktree has the branch.
 /// Returns whether it made something.
-fn make_missing_parts(
+fn make_branch_and_worktree(
     git: &Git,
     i: &WorkItemReportInput,
     slug: &Slug,
@@ -924,7 +924,7 @@ pub fn start_work_item(
         ..
     } = input.stack;
     let (stack, merge_order) =
-        read_stack_in_order(&cx, work_items, plan_headers, &input.pull_requests)
+        read_stack_and_merge_order(&cx, work_items, plan_headers, &input.pull_requests)
             .map_err(wrap_other)?;
     let mut input = WorkItemReportInput {
         stack,
@@ -937,7 +937,7 @@ pub fn start_work_item(
     let start_point = find_start_point(git, &input, &w, &header, from_branch)?;
 
     // 5. make the branch and the worktree
-    let is_made = make_missing_parts(git, &input, &w.slug, &header, start_point)?;
+    let is_made = make_branch_and_worktree(git, &input, &w.slug, &header, start_point)?;
     if is_made {
         input.worktrees = list_worktrees(git, &main_worktree).map_err(wrap_other)?;
     }

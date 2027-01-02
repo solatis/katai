@@ -336,7 +336,7 @@ pub struct PullRequestLookupInput<'a> {
 /// Finds `gh` by `find_gh` and reads the pull request of `branch`, with the other
 /// parameters of `read_pull_request`. Fails as it does, and with `Gh` where there is no
 /// `gh`.
-pub fn read_pull_request_from_host(
+pub fn find_gh_and_read_pull_request(
     find_gh: impl Fn() -> Result<Gh, ProgramExecutionError>,
     folder: &Path,
     repository: Option<&RemoteRepository>,
@@ -373,7 +373,8 @@ pub fn resolve_pull_requests(
     let mut known = BTreeMap::new();
     let mut unreadable = Vec::new();
     for (work_item, branch) in branches {
-        let read = read_pull_request_from_host(&find_gh, folder, repository, branch, opened_since);
+        let read =
+            find_gh_and_read_pull_request(&find_gh, folder, repository, branch, opened_since);
         // An answer for a work item that is not in `branches` is passed over.
         // Where its name was mistyped, the one that was meant has no answer and
         // ends up in `unreadable`.

@@ -160,7 +160,7 @@ impl fmt::Display for CheckCommandError {
                 write!(
                     f,
                     "a {} is in progress in the worktree of the work item, so its branch does not hold the finished change. Finish or abort it first",
-                    operation.git_command()
+                    operation.git_subcommand()
                 )?;
                 if files.is_empty() {
                     Ok(())
